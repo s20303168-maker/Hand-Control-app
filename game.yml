@@ -1,0 +1,309 @@
+name: GAME
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Loyiha yaratish
+        run: |
+          mkdir -p app/src/main/java/uz/fighttest
+          echo 'android.useAndroidX=true' > gradle.properties
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' version '8.5.2' }
+          android {
+              namespace 'uz.fighttest'
+              compileSdk 34
+              defaultConfig { applicationId 'uz.fightemote'; minSdk 24; targetSdk 34; versionCode 1; versionName '0.1' }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+          }
+          dependencies {
+              implementation platform('org.jetbrains.kotlin:kotlin-bom:1.8.22')
+              implementation 'androidx.activity:activity:1.9.0'
+              implementation 'androidx.camera:camera-camera2:1.3.4'
+              implementation 'androidx.camera:camera-lifecycle:1.3.4'
+              implementation 'com.google.mlkit:pose-detection:18.0.0-beta5'
+          }
+          EOF
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.CAMERA" />
+              <application android:label="Fight Emote" android:theme="@android:style/Theme.NoTitleBar">
+                  <activity android:name=".Main" android:exported="true" android:screenOrientation="sensorLandscape">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/uz/fighttest/Main.java <<'EOF'
+          package uz.fighttest;
+
+          import android.Manifest;
+          import android.content.Context;
+          import android.graphics.*;
+          import android.os.*;
+          import android.view.MotionEvent;
+          import android.view.View;
+          import androidx.activity.ComponentActivity;
+          import androidx.camera.core.*;
+          import androidx.camera.lifecycle.ProcessCameraProvider;
+          import com.google.common.util.concurrent.ListenableFuture;
+          import com.google.mlkit.vision.common.InputImage;
+          import com.google.mlkit.vision.pose.*;
+          import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions;
+
+          public class Main extends ComponentActivity {
+              private Skeleton view;
+              private PoseDetector detector;
+              private int count, fps;
+              private long since;
+
+              @Override
+              protected void onCreate(Bundle b) {
+                  super.onCreate(b);
+                  view = new Skeleton(this);
+                  view.setKeepScreenOn(true);
+                  setContentView(view);
+                  detector = PoseDetection.getClient(new PoseDetectorOptions.Builder()
+                          .setDetectorMode(PoseDetectorOptions.STREAM_MODE).build());
+                  if (checkSelfPermission(Manifest.permission.CAMERA) == 0) start();
+                  else requestPermissions(new String[]{Manifest.permission.CAMERA}, 1);
+              }
+
+              @Override
+              public void onRequestPermissionsResult(int c, String[] p, int[] r) {
+                  super.onRequestPermissionsResult(c, p, r);
+                  if (r.length > 0 && r[0] == 0) start();
+              }
+
+              @ExperimentalGetImage
+              private void start() {
+                  ListenableFuture<ProcessCameraProvider> f = ProcessCameraProvider.getInstance(this);
+                  f.addListener(() -> {
+                      try {
+                          ImageAnalysis a = new ImageAnalysis.Builder().build();
+                          a.setAnalyzer(getMainExecutor(), img -> {
+                              int rot = img.getImageInfo().getRotationDegrees();
+                              int w = rot % 180 == 0 ? img.getWidth() : img.getHeight();
+                              int h = rot % 180 == 0 ? img.getHeight() : img.getWidth();
+                              detector.process(InputImage.fromMediaImage(img.getImage(), rot))
+                                      .addOnSuccessListener(pose -> show(pose, w, h))
+                                      .addOnCompleteListener(t -> img.close());
+                          });
+                          f.get().bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, a);
+                      } catch (Exception e) {
+                          throw new RuntimeException(e);
+                      }
+                  }, getMainExecutor());
+              }
+
+              private void show(Pose pose, int w, int h) {
+                  count++;
+                  long now = SystemClock.elapsedRealtime();
+                  if (now - since >= 1000) {
+                      fps = Math.round(count * 1000f / (now - since));
+                      count = 0;
+                      since = now;
+                  }
+                  view.pose = pose;
+                  view.w = w;
+                  view.h = h;
+                  view.onPose();
+              }
+
+              class Skeleton extends View {
+                  Pose pose;
+                  int w = 1, h = 1;
+                  final Paint p = new Paint(1);
+                  final float[][] goal = new float[33][2], cur = new float[33][2], old = new float[33][2];
+                  final boolean[] ok = new boolean[33];
+                  float hp = 100, bot = 100, en = 30, time = 60, cool, guard, botWait = 2, botAct, die;
+                  int round = 1, mine, theirs;
+                  boolean seen, over;
+                  long last, lastPose;
+                  String note = "";
+                  float noteT;
+
+                  Skeleton(Context c) { super(c); }
+
+                  float dist(int a, int b) { return (float) Math.hypot(goal[a][0] - goal[b][0], goal[a][1] - goal[b][1]); }
+
+                  void onPose() {
+                      seen = pose != null && !pose.getAllPoseLandmarks().isEmpty();
+                      if (!seen) return;
+                      lastPose = SystemClock.elapsedRealtime();
+                      for (int i = 0; i < 33; i++) {
+                          PoseLandmark m = pose.getPoseLandmark(i);
+                          old[i][0] = goal[i][0]; old[i][1] = goal[i][1];
+                          goal[i][0] = w - m.getPosition().x; goal[i][1] = m.getPosition().y;
+                          ok[i] = m.getInFrameLikelihood() > 0.4f;
+                      }
+                      if (!ok[11] || !ok[12]) { seen = false; return; }
+                      if (cool > 0 || over || hp <= 0 || bot <= 0) return;
+                      float u = Math.max(dist(11, 12) * 1.3f, ok[23] ? dist(11, 23) : 0);
+                      boolean hands = ok[15] && ok[16];
+                      float l = goal[15][0] - goal[11][0], r = goal[16][0] - goal[12][0];
+                      if (hands && goal[15][1] < goal[0][1] && goal[16][1] < goal[0][1] && en >= 100) hit(30, 100, "SUPER!");
+                      else if (hands && dist(15, 16) < u * 0.45f && goal[15][1] > goal[0][1] && goal[15][1] < goal[11][1] + u) { guard = 0.5f; }
+                      else if (hands && l * r > 0 && Math.abs(l) > u * 0.8f && Math.abs(r) > u * 0.8f && en >= 30) hit(15, 30, "SEHR!");
+                      else if (ok[27] && ok[28] && Math.abs(goal[27][1] - goal[28][1]) > u * 0.4f) hit(5, 0, "TEPKI!");
+                      else if (punch(11, 15, u) || punch(12, 16, u)) hit(5, 0, "ZARBA!");
+                  }
+
+                  boolean punch(int s, int wr, float u) {
+                      if (!ok[wr]) return false;
+                      float before = (float) Math.hypot(old[wr][0] - old[s][0], old[wr][1] - old[s][1]);
+                      return dist(s, wr) > u * 0.8f && dist(s, wr) - before > u * 0.3f;
+                  }
+
+                  void hit(int d, int cost, String text) {
+                      bot = Math.max(0, bot - d);
+                      en = cost == 0 ? Math.min(100, en + 10) : en - cost;
+                      cool = 0.7f; note = text; noteT = 0.6f;
+                      if (bot <= 0) finish();
+                  }
+
+                  void finish() {
+                      if (over) return;
+                      over = true;
+                      if (hp > bot) mine++; else if (bot > hp) theirs++;
+                  }
+
+                  @Override
+                  public boolean onTouchEvent(MotionEvent e) {
+                      if (over && e.getAction() == MotionEvent.ACTION_DOWN) {
+                          if (round >= 3 || mine == 2 || theirs == 2) { round = 1; mine = theirs = 0; }
+                          else round++;
+                          hp = bot = 100; en = 30; time = 60; die = 0; botWait = 2; over = false;
+                      }
+                      return true;
+                  }
+
+                  void line(Canvas c, int color, float width, float... a) {
+                      p.setColor(color); p.setStrokeWidth(width); p.setStrokeCap(Paint.Cap.ROUND);
+                      for (int i = 0; i + 3 < a.length; i += 2) c.drawLine(a[i], a[i + 1], a[i + 2], a[i + 3], p);
+                  }
+
+                  void dot(Canvas c, int color, float x, float y, float r) { p.setColor(color); c.drawCircle(x, y, r, p); }
+
+                  void knight(Canvas c, float[][] q, boolean[] v, float t, int armor, int dark) {
+                      int[][] legs = {{23, 25, 27}, {24, 26, 28}}, arms = {{11, 13, 15}, {12, 14, 16}};
+                      for (int[] a : legs)
+                          for (int i = 0; i < 2; i++)
+                              if (v[a[i]] && v[a[i + 1]]) line(c, i == 0 ? dark : armor, t, q[a[i]][0], q[a[i]][1], q[a[i + 1]][0], q[a[i + 1]][1]);
+                      float hx = (q[23][0] + q[24][0]) / 2, hy = (q[23][1] + q[24][1]) / 2;
+                      float sx = (q[11][0] + q[12][0]) / 2, sy = (q[11][1] + q[12][1]) / 2;
+                      if (!v[23] || !v[24]) { hx = sx; hy = sy + t * 3.5f; }
+                      line(c, dark, t * 2.4f, sx, sy, hx, hy);
+                      line(c, armor, t * 1.6f, q[11][0], q[11][1], q[12][0], q[12][1], hx, hy, q[11][0], q[11][1]);
+                      line(c, 0xFFFFB627, t * 0.4f, hx - t, hy, hx + t, hy);
+                      for (int[] a : arms)
+                          for (int i = 0; i < 2; i++)
+                              if (v[a[i]] && v[a[i + 1]]) line(c, i == 0 ? armor : dark, t * 0.9f, q[a[i]][0], q[a[i]][1], q[a[i + 1]][0], q[a[i + 1]][1]);
+                      if (v[14] && v[16]) {
+                          float dx = q[16][0] - q[14][0], dy = q[16][1] - q[14][1];
+                          line(c, 0xFFE8F4FF, t * 0.35f, q[16][0], q[16][1], q[16][0] + dx * 1.3f, q[16][1] + dy * 1.3f);
+                      }
+                      float hdx = q[0][0], hdy = q[0][1];
+                      dot(c, armor, hdx, hdy, t * 1.3f);
+                      line(c, 0xFF1A1028, t * 0.35f, hdx - t * 0.7f, hdy, hdx + t * 0.7f, hdy);
+                      line(c, 0xFFFF4D6D, t * 0.6f, hdx, hdy - t * 1.3f, hdx - t, hdy - t * 2.2f);
+                  }
+
+                  @Override
+                  protected void onDraw(Canvas c) {
+                      long now = SystemClock.elapsedRealtime();
+                      float dt = Math.min(0.1f, (now - last) / 1000f);
+                      last = now;
+                      float W = getWidth(), H = getHeight(), ground = H * 0.92f;
+                      boolean playing = seen && now - lastPose < 500;
+                      cool -= dt; guard -= dt; noteT -= dt; botAct -= dt;
+                      if (playing && !over) {
+                          time -= dt;
+                          en = Math.min(100, en + 3 * dt);
+                          botWait -= dt;
+                          if (botWait <= 0) {
+                              botWait = 1.5f + (float) Math.random();
+                              botAct = 0.35f;
+                              hp = Math.max(0, hp - (guard > 0 ? 1 : 6));
+                          }
+                          if (hp <= 0 || time <= 0) finish();
+                      }
+                      p.setShader(new LinearGradient(0, 0, 0, ground, 0xFF120A2E, 0xFFFF7A45, Shader.TileMode.CLAMP));
+                      c.drawRect(0, 0, W, H, p);
+                      p.setShader(null);
+                      dot(c, 0xFFFFE29A, W / 2, H * 0.3f, H * 0.1f);
+                      p.setColor(0xFF1A1028);
+                      c.drawRect(0, ground, W, H, p);
+                      float s = H * 0.85f / h;
+                      if (seen) {
+                          float mid = (goal[11][0] + goal[12][0]) / 2;
+                          float[][] q = new float[33][2];
+                          for (int i = 0; i < 33; i++) {
+                              cur[i][0] += (goal[i][0] - cur[i][0]) * Math.min(1, dt * 18);
+                              cur[i][1] += (goal[i][1] - cur[i][1]) * Math.min(1, dt * 18);
+                              q[i][0] = W * 0.28f + (cur[i][0] - mid) * s + (mid - w / 2f) * s * 0.3f;
+                              q[i][1] = H * 0.1f + cur[i][1] * s;
+                          }
+                          c.save();
+                          if (hp <= 0) { die = Math.min(1, die + dt * 2); c.rotate(-85 * die, W * 0.28f, ground); }
+                          knight(c, q, ok, H * 0.035f, 0xFFFF6B35, 0xFF8F2D14);
+                          c.restore();
+                          if (guard > 0) dot(c, 0x558BE9FF, W * 0.28f, H * 0.55f, H * 0.3f);
+                      }
+                      float x = W * 0.72f - (botAct > 0 ? W * 0.1f : 0), k = H * 0.1f;
+                      float[][] b = new float[33][2];
+                      boolean[] all = new boolean[33];
+                      float reach = botAct > 0 ? 3f : 1.6f;
+                      float[][] shape = {{0,0,-4.4f},{11,.7f,-3.2f},{12,-.7f,-3.2f},{13,1.1f,-2.2f},{14,-1.6f,-2.6f},{15,.8f,-1.4f},{16,-reach,-2.9f},
+                              {23,.4f,-1},{24,-.4f,-1},{25,.8f,.3f},{26,-.9f,.3f},{27,.9f,1.6f},{28,-1.2f,1.6f}};
+                      for (float[] j : shape) {
+                          int i = (int) j[0];
+                          b[i][0] = x + j[1] * k;
+                          b[i][1] = ground - H * 0.18f + j[2] * k;
+                          all[i] = true;
+                      }
+                      c.save();
+                      if (bot <= 0) { die = Math.min(1, die + dt * 2); c.rotate(85 * die, x, ground); }
+                      knight(c, b, all, H * 0.035f, 0xFF2FBF9B, 0xFF11604E);
+                      c.restore();
+                      float bw = W * 0.38f;
+                      line(c, 0xFFFF4D6D, H * 0.03f, 30, 40, 30 + bw * hp / 100, 40);
+                      line(c, 0xFF4DABF7, H * 0.02f, 30, 75, 30 + bw * en / 100, 75);
+                      line(c, 0xFFFF4D6D, H * 0.03f, W - 30 - bw * bot / 100, 40, W - 30, 40);
+                      p.setColor(Color.WHITE);
+                      p.setTextAlign(Paint.Align.CENTER);
+                      p.setTextSize(H * 0.08f);
+                      c.drawText((int) Math.max(0, time) + "", W / 2, H * 0.12f, p);
+                      if (noteT > 0) c.drawText(note, W / 2, H * 0.45f, p);
+                      if (over) c.drawText(mine + " : " + theirs + "  (ekranga bosing)", W / 2, H * 0.65f, p);
+                      else if (!playing) c.drawText("Kameraga ko‘rining", W / 2, H * 0.65f, p);
+                      p.setTextSize(H * 0.035f);
+                      c.drawText(fps + " fps", W / 2, H * 0.97f, p);
+                      postInvalidateOnAnimation();
+                  }
+              }
+          }
+          EOF
+      - name: APK yig‘ish
+        run: gradle assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: FightEmote-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
