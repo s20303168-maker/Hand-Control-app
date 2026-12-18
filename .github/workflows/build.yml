@@ -1,0 +1,404 @@
+name: HAND CONTROL
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - name: Loyiha yaratish
+        run: |
+          mkdir -p app/src/main/java/com/shoxrux/handcontrol
+          mkdir -p app/src/main/res/values
+          mkdir -p app/src/main/res/layout
+          mkdir -p app/src/main/res/drawable
+          mkdir -p app/src/main/res/mipmap-anydpi-v26
+          mkdir -p app/src/main/assets
+
+          echo 'android.useAndroidX=true' > gradle.properties
+          echo 'android.nonTransitiveRClass=true' >> gradle.properties
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2'
+              id 'org.jetbrains.kotlin.android' version '1.9.24'
+          }
+          android {
+              namespace 'com.shoxrux.handcontrol'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.shoxrux.handcontrol'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName '0.1-stage1-fix3'
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled true
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  }
+              }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+              kotlinOptions { jvmTarget = '17' }
+              buildFeatures { viewBinding true }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.13.1'
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'androidx.activity:activity-ktx:1.9.0'
+              implementation 'com.google.android.material:material:1.12.0'
+              implementation 'androidx.camera:camera-core:1.3.4'
+              implementation 'androidx.camera:camera-camera2:1.3.4'
+              implementation 'androidx.camera:camera-lifecycle:1.3.4'
+              implementation 'androidx.camera:camera-view:1.3.4'
+              implementation 'com.google.mediapipe:tasks-vision:0.10.14'
+          }
+          EOF
+
+          cat > app/proguard-rules.pro <<'EOF'
+          # Hand Control -- muallif: Shoxrux
+          -keep class com.google.mediapipe.** { *; }
+          -dontwarn com.google.mediapipe.**
+          -keep class androidx.camera.** { *; }
+          -dontwarn androidx.camera.**
+          -optimizationpasses 5
+          -allowaccessmodification
+          -repackageclasses ''
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-feature android:name="android.hardware.camera.front" android:required="true" />
+              <application android:allowBackup="true" android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name" android:theme="@style/Theme.HandControl"
+                  android:usesCleartextTraffic="false">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:screenOrientation="portrait"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/res/values/strings.xml <<'EOF'
+          <resources>
+              <string name="app_name">Hand Control</string>
+              <string name="permission_denied">Kamera ruxsati berilmadi. Sozlamalardan yoqing.</string>
+              <string name="status_tracking">Qo\'l topildi</string>
+              <string name="status_searching">Qo\'lni qidiryapman…</string>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/colors.xml <<'EOF'
+          <resources>
+              <color name="bg_dark">#07121F</color>
+              <color name="hologram_cyan">#22D3EE</color>
+              <color name="hologram_cyan_light">#A5F3FC</color>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/themes.xml <<'EOF'
+          <resources>
+              <style name="Theme.HandControl" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+                  <item name="android:windowBackground">@color/bg_dark</item>
+                  <item name="colorPrimary">@color/hologram_cyan</item>
+                  <item name="android:statusBarColor">@color/bg_dark</item>
+                  <item name="android:navigationBarColor">@color/bg_dark</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/drawable/dot_green.xml <<'EOF'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="oval">
+              <solid android:color="#22C55E" />
+          </shape>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_launcher_background.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#07121F" android:pathData="M0,0h108v108h-108z" />
+          </vector>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:strokeColor="#22D3EE" android:strokeWidth="0.7" android:strokeAlpha="0.45" android:fillColor="#00000000" android:pathData="M21,54 a33,33 0 1,0 66,0 a33,33 0 1,0 -66,0" />
+              <path android:strokeColor="#22D3EE" android:strokeWidth="0.5" android:strokeAlpha="0.35" android:fillColor="#00000000" android:pathData="M29,54 a25,25 0 1,0 50,0 a25,25 0 1,0 -50,0" />
+              <path android:pathData="M54.5,78.8 L43.2,70.7 L45.9,58.3" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M45.9,58.3 L53.5,56.2 L61.0,57.8 L67.5,62.6 L54.5,78.8" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M43.2,70.7 L36.7,64.8 L32.4,58.3 L29.7,52.4" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M45.9,58.3 L43.7,47.5 L42.7,40.5 L42.1,34.0" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M53.5,56.2 L53.5,44.3 L53.5,36.2 L53.5,29.2" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M61.0,57.8 L63.2,47.0 L64.3,40.0 L64.8,34.0" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M67.5,62.6 L71.3,54.0 L73.4,48.6 L75.1,43.7" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:fillColor="#22D3EE" android:pathData="M53.4,78.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M42.1,70.7 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M35.6,64.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M31.299999999999997,58.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M44.8,58.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M52.4,56.2 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M59.9,57.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M66.4,62.6 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M42.6,47.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M41.6,40.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M52.4,44.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M52.4,36.2 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M62.1,47.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M63.199999999999996,40.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M70.2,54.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M72.30000000000001,48.6 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M27.8,52.4 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M40.2,34.0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M51.6,29.2 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M62.9,34.0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M73.19999999999999,43.7 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:strokeColor="#A5F3FC" android:strokeWidth="0.6" android:fillColor="#00000000" android:pathData="M37.5,34.0 a4.6,4.6 0 1,0 9.2,0 a4.6,4.6 0 1,0 -9.2,0" />
+          </vector>
+          EOF
+
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
+
+          cat > app/src/main/res/layout/activity_main.xml <<'EOF'
+          <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+              android:layout_width="match_parent" android:layout_height="match_parent" android:background="@color/bg_dark">
+              <androidx.camera.view.PreviewView android:id="@+id/cameraPreview"
+                  android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="invisible" />
+              <com.shoxrux.handcontrol.HandOverlayView android:id="@+id/handOverlay"
+                  android:layout_width="match_parent" android:layout_height="match_parent" />
+              <LinearLayout android:id="@+id/privacyDot" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                  android:layout_gravity="top|end" android:layout_margin="16dp" android:gravity="center_vertical" android:orientation="horizontal">
+                  <View android:layout_width="10dp" android:layout_height="10dp" android:background="@drawable/dot_green" />
+                  <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginStart="6dp"
+                      android:text="kamera" android:textColor="@color/hologram_cyan_light" android:textSize="11sp" />
+              </LinearLayout>
+              <TextView android:id="@+id/statusText" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                  android:layout_gravity="bottom|center_horizontal" android:layout_marginBottom="40dp"
+                  android:text="@string/status_searching" android:textColor="@color/hologram_cyan_light" android:textSize="14sp" />
+          </FrameLayout>
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandOverlayView.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.content.Context
+          import android.graphics.Canvas
+          import android.graphics.Color
+          import android.graphics.Paint
+          import android.util.AttributeSet
+          import android.view.View
+          import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
+
+          class HandOverlayView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+              private val connections = listOf(
+                  0 to 1, 1 to 2, 2 to 3, 3 to 4,
+                  0 to 5, 5 to 6, 6 to 7, 7 to 8,
+                  0 to 9, 9 to 10, 10 to 11, 11 to 12,
+                  0 to 13, 13 to 14, 14 to 15, 15 to 16,
+                  0 to 17, 17 to 18, 18 to 19, 19 to 20,
+                  5 to 9, 9 to 13, 13 to 17
+              )
+              private val linePaint = Paint().apply { color = Color.parseColor("#22D3EE"); strokeWidth = 6f; style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND; isAntiAlias = true }
+              private val jointPaint = Paint().apply { color = Color.parseColor("#22D3EE"); style = Paint.Style.FILL; isAntiAlias = true }
+              private val cursorRingPaint = Paint().apply { color = Color.parseColor("#A5F3FC"); style = Paint.Style.STROKE; strokeWidth = 4f; isAntiAlias = true }
+              @Volatile private var landmarks: List<NormalizedLandmark>? = null
+              @Volatile private var mirrorHorizontally = true
+
+              fun updateLandmarks(newLandmarks: List<NormalizedLandmark>?) { this.landmarks = newLandmarks; postInvalidate() }
+              private fun px(norm: Float, size: Int): Float = if (mirrorHorizontally) (1f - norm) * size else norm * size
+
+              override fun onDraw(canvas: Canvas) {
+                  super.onDraw(canvas)
+                  val pts = landmarks ?: return
+                  if (pts.size < 21) return
+                  val w = width; val h = height
+                  for ((a, b) in connections) {
+                      val ax = px(pts[a].x(), w); val ay = pts[a].y() * h
+                      val bx = px(pts[b].x(), w); val by = pts[b].y() * h
+                      canvas.drawLine(ax, ay, bx, by, linePaint)
+                  }
+                  for (p in pts) canvas.drawCircle(px(p.x(), w), p.y() * h, 7f, jointPaint)
+                  val tip = pts[8]
+                  canvas.drawCircle(px(tip.x(), w), tip.y() * h, 26f, cursorRingPaint)
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandTracker.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.content.Context
+          import android.graphics.Bitmap
+          import android.util.Log
+          import com.google.mediapipe.framework.image.BitmapImageBuilder
+          import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
+          import com.google.mediapipe.tasks.core.BaseOptions
+          import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
+          import com.google.mediapipe.tasks.vision.core.RunningMode
+          import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+          import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
+
+          class HandTracker(context: Context, private val onResult: (List<NormalizedLandmark>?) -> Unit) {
+              private var landmarker: HandLandmarker? = null
+              private var lastTs = 0L
+              init {
+                  try {
+                      val baseOptions = BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build()
+                      val options = HandLandmarker.HandLandmarkerOptions.builder()
+                          .setBaseOptions(baseOptions).setNumHands(1).setRunningMode(RunningMode.LIVE_STREAM)
+                          .setMinHandDetectionConfidence(0.5f).setMinTrackingConfidence(0.5f)
+                          .setResultListener(::handleResult)
+                          .setErrorListener { e -> Log.e("HandControl", "xato: ${e.message}") }
+                          .build()
+                      landmarker = HandLandmarker.createFromOptions(context, options)
+                  } catch (e: Exception) { Log.e("HandControl", "ishga tushmadi: ${e.message}") }
+              }
+              private fun handleResult(result: HandLandmarkerResult, input: Any) {
+                  val hands = result.landmarks()
+                  onResult(if (hands.isNotEmpty()) hands[0] else null)
+              }
+              fun detectAsync(bitmap: Bitmap, rotation: Int, timestampMs: Long) {
+                  val ts = if (timestampMs <= lastTs) lastTs + 1 else timestampMs
+                  lastTs = ts
+                  val mpImage = BitmapImageBuilder(bitmap).build()
+                  val opts = ImageProcessingOptions.builder().setRotationDegrees(rotation).build()
+                  landmarker?.detectAsync(mpImage, opts, ts)
+              }
+              fun close() { landmarker?.close() }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/MainActivity.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.Manifest
+          import android.content.pm.PackageManager
+          import android.graphics.Bitmap
+          import android.os.Bundle
+          import android.os.SystemClock
+          import android.widget.TextView
+          import android.widget.Toast
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.camera.core.CameraSelector
+          import androidx.camera.core.ImageAnalysis
+          import androidx.camera.core.ImageProxy
+          import androidx.camera.lifecycle.ProcessCameraProvider
+          import androidx.camera.view.PreviewView
+          import androidx.core.content.ContextCompat
+          import java.util.concurrent.Executors
+
+          class MainActivity : AppCompatActivity() {
+              private lateinit var overlay: HandOverlayView
+              private lateinit var statusText: TextView
+              private lateinit var previewView: PreviewView
+              private lateinit var handTracker: HandTracker
+              private val cameraExecutor = Executors.newSingleThreadExecutor()
+              private var frames = 0
+              private var fps = 0
+              private var fpsT = 0L
+              private val requestCameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+                  if (granted) startCamera() else Toast.makeText(this, R.string.permission_denied, Toast.LENGTH_LONG).show()
+              }
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  setContentView(R.layout.activity_main)
+                  overlay = findViewById(R.id.handOverlay)
+                  statusText = findViewById(R.id.statusText)
+                  previewView = findViewById(R.id.cameraPreview)
+                  handTracker = HandTracker(this) { landmarks ->
+                      runOnUiThread {
+                          overlay.updateLandmarks(landmarks)
+                          frames++
+                          val now = SystemClock.uptimeMillis()
+                          if (now - fpsT >= 1000) { fps = frames; frames = 0; fpsT = now }
+                          val label = getString(if (landmarks != null) R.string.status_tracking else R.string.status_searching)
+                          statusText.text = label + " · " + fps + " fps"
+                      }
+                  }
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) startCamera()
+                  else requestCameraPermission.launch(Manifest.permission.CAMERA)
+              }
+              private fun startCamera() {
+                  val providerFuture = ProcessCameraProvider.getInstance(this)
+                  providerFuture.addListener({
+                      val provider = providerFuture.get()
+                      val analysis = ImageAnalysis.Builder()
+                          .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                          .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                          .setTargetResolution(android.util.Size(320, 240)).build()
+                      analysis.setAnalyzer(cameraExecutor) { imageProxy -> processFrame(imageProxy) }
+                      try {
+                          provider.unbindAll()
+                          provider.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                      } catch (e: Exception) { Toast.makeText(this, "Kamerani ishga tushirib bo'lmadi", Toast.LENGTH_SHORT).show() }
+                  }, ContextCompat.getMainExecutor(this))
+              }
+              private fun processFrame(imageProxy: ImageProxy) {
+                  try {
+                      val plane = imageProxy.planes[0]
+                      val pixelStride = plane.pixelStride
+                      val rowPixels = plane.rowStride / pixelStride
+                      var bmp = Bitmap.createBitmap(rowPixels, imageProxy.height, Bitmap.Config.ARGB_8888)
+                      bmp.copyPixelsFromBuffer(plane.buffer)
+                      if (rowPixels != imageProxy.width) bmp = Bitmap.createBitmap(bmp, 0, 0, imageProxy.width, imageProxy.height)
+                      handTracker.detectAsync(bmp, imageProxy.imageInfo.rotationDegrees, SystemClock.uptimeMillis())
+                  } catch (e: Exception) { } finally { imageProxy.close() }
+              }
+              override fun onDestroy() { super.onDestroy(); cameraExecutor.shutdown(); handTracker.close() }
+          }
+          EOF
+
+          curl -L -o app/src/main/assets/hand_landmarker.task \
+            https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+
+          cat > LICENSE <<'EOF'
+          MIT License
+
+          Copyright (c) 2026 Shoxrux
+
+          Permission is hereby granted, free of charge, to any person obtaining a copy
+          of this software and associated documentation files (the "Software"), to deal
+          in the Software without restriction, including without limitation the rights
+          to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+          copies of the Software, and to permit persons to whom the Software is
+          furnished to do so, subject to the following conditions:
+
+          The above copyright notice and this permission notice shall be included in all
+          copies or substantial portions of the Software.
+
+          THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+          IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+          FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+          EOF
+
+      - name: APK yig'ish
+        run: gradle assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HandControl-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
