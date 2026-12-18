@@ -1,0 +1,2085 @@
+name: HAND CONTROL
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      # imzo kaliti keshlanadi: keyingi APK lar eskisining ustiga o'rnatiladi
+      - uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: hc-debug-keystore-v1
+      - name: Loyiha yaratish
+        run: |
+          mkdir -p app/src/main/java/com/shoxrux/handcontrol app/src/main/res/values app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26 app/src/main/res/xml app/src/main/assets
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+          dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+          include ':app'
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          android.useAndroidX=true
+          android.nonTransitiveRClass=true
+          org.gradle.jvmargs=-Xmx3g -Dfile.encoding=UTF-8
+          kotlin.code.style=official
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2'
+              id 'org.jetbrains.kotlin.android' version '1.9.24'
+          }
+          android {
+              namespace 'com.shoxrux.handcontrol'
+              compileSdk 34
+              defaultConfig {
+                  applicationId 'com.shoxrux.handcontrol'
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 2
+                  versionName '0.2-all'
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled true
+                      shrinkResources true
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                      signingConfig signingConfigs.debug
+                  }
+              }
+              compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+              kotlinOptions { jvmTarget = '17' }
+          }
+          dependencies {
+              implementation 'androidx.core:core-ktx:1.13.1'
+              implementation 'androidx.appcompat:appcompat:1.7.0'
+              implementation 'androidx.activity:activity-ktx:1.9.0'
+              implementation 'androidx.recyclerview:recyclerview:1.3.2'
+              implementation 'com.google.android.material:material:1.12.0'
+              implementation 'androidx.lifecycle:lifecycle-service:2.8.4'
+              implementation 'androidx.camera:camera-core:1.3.4'
+              implementation 'androidx.camera:camera-camera2:1.3.4'
+              implementation 'androidx.camera:camera-lifecycle:1.3.4'
+              implementation 'androidx.camera:camera-view:1.3.4'
+              implementation 'com.google.mediapipe:tasks-vision:0.10.14'
+          }
+          EOF
+
+          cat > app/proguard-rules.pro <<'EOF'
+          # Hand Control -- muallif: Shoxrux
+          -keep class com.google.mediapipe.** { *; }
+          -dontwarn com.google.mediapipe.**
+          -keep class com.google.protobuf.** { *; }
+          -dontwarn com.google.protobuf.**
+          -dontwarn javax.lang.model.**
+          -dontwarn com.google.auto.value.**
+          -keep class androidx.camera.** { *; }
+          -dontwarn androidx.camera.**
+          -optimizationpasses 5
+          -allowaccessmodification
+          -repackageclasses ''
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.CAMERA" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+              <uses-permission android:name="android.permission.WRITE_SETTINGS" />
+              <uses-permission android:name="android.permission.READ_PHONE_STATE" />
+              <uses-permission android:name="android.permission.ANSWER_PHONE_CALLS" />
+              <uses-feature android:name="android.hardware.camera.front" android:required="false" />
+              <queries>
+                  <intent>
+                      <action android:name="android.intent.action.MAIN" />
+                      <category android:name="android.intent.category.LAUNCHER" />
+                  </intent>
+              </queries>
+              <application android:allowBackup="true" android:icon="@mipmap/ic_launcher"
+                  android:label="@string/app_name" android:theme="@style/Theme.HandControl"
+                  android:usesCleartextTraffic="false">
+                  <activity android:name=".MainActivity" android:exported="true"
+                      android:launchMode="singleTask" android:screenOrientation="portrait"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.HOME" />
+                          <category android:name="android.intent.category.DEFAULT" />
+                      </intent-filter>
+                  </activity>
+                  <service android:name=".HandService" android:exported="false"
+                      android:foregroundServiceType="camera" />
+                  <service android:name=".HandAccessibilityService" android:exported="true"
+                      android:label="@string/app_name"
+                      android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+                      <intent-filter>
+                          <action android:name="android.accessibilityservice.AccessibilityService" />
+                      </intent-filter>
+                      <meta-data android:name="android.accessibilityservice"
+                          android:resource="@xml/accessibility_config" />
+                  </service>
+              </application>
+          </manifest>
+          EOF
+
+          cat > LICENSE <<'EOF'
+          MIT License
+
+          Copyright (c) 2026 Shoxrux
+
+          Permission is hereby granted, free of charge, to any person obtaining a copy
+          of this software and associated documentation files (the "Software"), to deal
+          in the Software without restriction, including without limitation the rights
+          to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+          copies of the Software, and to permit persons to whom the Software is
+          furnished to do so, subject to the following conditions:
+
+          The above copyright notice and this permission notice shall be included in all
+          copies or substantial portions of the Software.
+
+          THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+          IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+          FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/AppList.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.content.Context
+          import android.content.Intent
+
+          data class AppItem(val label: String, val pkg: String)
+
+          object AppList {
+              fun load(ctx: Context): List<AppItem> {
+                  val pm = ctx.packageManager
+                  val i = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+                  val res = pm.queryIntentActivities(i, 0)
+                  return res.map { AppItem(it.loadLabel(pm).toString(), it.activityInfo.packageName) }
+                      .filter { it.pkg != ctx.packageName }
+                      .distinctBy { it.pkg }
+                      .sortedBy { it.label.lowercase() }
+              }
+
+              fun firstLetter(label: String): Char? = label.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
+
+              fun launch(ctx: Context, pkg: String): Boolean {
+                  val li = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+                  li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                  return try { ctx.startActivity(li); true } catch (e: Exception) { false }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandAccessibilityService.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.accessibilityservice.AccessibilityService
+          import android.accessibilityservice.GestureDescription
+          import android.content.Intent
+          import android.graphics.Path
+          import android.view.accessibility.AccessibilityEvent
+
+          class HandAccessibilityService : AccessibilityService() {
+              companion object {
+                  @Volatile var inst: HandAccessibilityService? = null
+              }
+
+              override fun onServiceConnected() { super.onServiceConnected(); inst = this }
+              override fun onUnbind(intent: Intent?): Boolean { inst = null; return super.onUnbind(intent) }
+              override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
+              override fun onInterrupt() {}
+
+              fun tap(x: Float, y: Float) {
+                  val p = Path()
+                  p.moveTo(x, y)
+                  run(listOf(GestureDescription.StrokeDescription(p, 0, 60)))
+              }
+
+              fun swipe(x1: Float, y1: Float, x2: Float, y2: Float) {
+                  val p = Path()
+                  p.moveTo(x1, y1)
+                  p.lineTo(x2, y2)
+                  run(listOf(GestureDescription.StrokeDescription(p, 0, 300)))
+              }
+
+              fun pinch(cx: Float, cy: Float, factor: Float) {
+                  val d0 = 120f
+                  val d1 = (d0 * factor).coerceIn(40f, 500f)
+                  val p1 = Path(); p1.moveTo(cx - d0, cy); p1.lineTo(cx - d1, cy)
+                  val p2 = Path(); p2.moveTo(cx + d0, cy); p2.lineTo(cx + d1, cy)
+                  run(listOf(GestureDescription.StrokeDescription(p1, 0, 250), GestureDescription.StrokeDescription(p2, 0, 250)))
+              }
+
+              fun back() { performGlobalAction(GLOBAL_ACTION_BACK) }
+              fun home() { performGlobalAction(GLOBAL_ACTION_HOME) }
+
+              private fun run(strokes: List<GestureDescription.StrokeDescription>) {
+                  try {
+                      val b = GestureDescription.Builder()
+                      for (s in strokes) b.addStroke(s)
+                      dispatchGesture(b.build(), null, null)
+                  } catch (e: Exception) { }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandBus.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          object HandBus {
+              @Volatile var fg: ((HandEvent) -> Unit)? = null
+              @Volatile var ringing = false
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandEngine.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import kotlin.math.PI
+          import kotlin.math.atan2
+          import kotlin.math.hypot
+          import kotlin.math.sqrt
+
+          class HandEngine(private val emit: (HandEvent) -> Unit) {
+              var aspect = 0.75f
+
+              private enum class P(val label: String) {
+                  NONE("Qo'l"),
+                  POINT("☝️ Ko'rsatkich"),
+                  PINCH("🤏 Chimdish"),
+                  FIST("✊ Mushtlash"),
+                  PEACE("✌️ Ikki barmoq"),
+                  THREE("🤟 Uch barmoq"),
+                  PALM("🖐 Ochiq kaft")
+              }
+
+              private var cx = 0.5f
+              private var cy = 0.5f
+              private var haveCursor = false
+              private var cursorVisible = false
+              private var lastSeen = 0L
+
+              private var pinching = false
+              private var dragging = false
+              private var pStartX = 0f
+              private var pStartY = 0f
+              private var pRX = 0f
+              private var pRY = 0f
+              private var pT0 = 0L
+              private var pLastX = 0f
+              private var pLastY = 0f
+
+              private var cand = P.NONE
+              private var candSince = 0L
+              private var post = P.NONE
+              private var postSince = 0L
+              private var fired = false
+
+              private var ctrl = false
+              private var baseAng = 0f
+              private var baseY = 0f
+
+              private val path = ArrayList<Pair<Float, Float>>()
+              private val trail = ArrayList<Float>()
+
+              private var prevD = 0f
+              private var zoomAcc = 1f
+              private var label = "Qo'l yo'q"
+
+              fun process(hands: List<FloatArray>, now: Long, fps: Int) {
+                  if (hands.isEmpty()) {
+                      if (now - lastSeen > 400) { onLost(now); label = "Qo'l yo'q" }
+                      frame(hands, fps)
+                      return
+                  }
+                  lastSeen = now
+                  if (hands.size >= 2 && Prefs.on("f_zoom")) {
+                      if (pinching) endPinch(now, false)
+                      label = "🙌 Ikki qo'l"
+                      zoom(hands[0], hands[1])
+                      frame(hands, fps)
+                      return
+                  }
+                  prevD = 0f
+                  zoomAcc = 1f
+                  single(hands[0], now)
+                  frame(hands, fps)
+              }
+
+              private fun frame(hands: List<FloatArray>, fps: Int) {
+                  val tr = if (post == P.THREE && trail.size >= 4) trail.toFloatArray() else null
+                  emit(HandEvent.Frame(hands, fps, label, tr))
+              }
+
+              private fun d(h: FloatArray, a: Int, b: Int): Float {
+                  val dx = (h[2 * a] - h[2 * b]) * aspect
+                  val dy = h[2 * a + 1] - h[2 * b + 1]
+                  return sqrt(dx * dx + dy * dy)
+              }
+
+              private fun ext(h: FloatArray, tip: Int, mcp: Int): Boolean {
+                  val m = d(h, mcp, 0)
+                  return m > 1e-4f && d(h, tip, 0) / m > 1.45f
+              }
+
+              private fun roll(h: FloatArray): Float {
+                  val dx = -(h[18] - h[0]) * aspect
+                  val dy = h[19] - h[1]
+                  return atan2(dx, -dy) * 180f / PI.toFloat()
+              }
+
+              private fun mapAxis(v: Float, axis: String): Float {
+                  val calOn = Prefs.on("f_calib", false)
+                  var a = if (calOn) Prefs.float("cal_" + axis + "0", 0.15f) else 0.15f
+                  var b = if (calOn) Prefs.float("cal_" + axis + "1", 0.85f) else 0.85f
+                  if (b - a < 0.1f) { a = 0.15f; b = 0.85f }
+                  return ((v - a) / (b - a)).coerceIn(0f, 1f)
+              }
+
+              private fun single(h: FloatArray, now: Long) {
+                  val size = d(h, 0, 9)
+                  val pr = if (size > 1e-4f) d(h, 4, 8) / size else 1f
+                  val m5 = d(h, 5, 0)
+                  val idxR = if (m5 > 1e-4f) d(h, 8, 0) / m5 else 1f
+
+                  val rx = 1f - h[16]
+                  val ry = h[17]
+
+                  // kursor: ko'rsatkich uchi, chimdishga yaqinlashganda bosh barmoq tomon biroz siljiydi (barqarorlik uchun)
+                  val w = ((0.6f - pr) / 0.6f).coerceIn(0f, 0.5f)
+                  val px = (1f - w) * rx + w * (1f - h[8])
+                  val py = (1f - w) * ry + w * h[9]
+                  val mx = mapAxis(px, "x")
+                  val my = mapAxis(py, "y")
+                  if (!haveCursor) { cx = mx; cy = my; haveCursor = true }
+                  else { cx += (mx - cx) * 0.5f; cy += (my - cy) * 0.5f }
+                  cursorVisible = true
+                  emit(HandEvent.Cursor(cx, cy, true))
+
+                  // chimdish
+                  if (!pinching) {
+                      if (pr < 0.28f && idxR > 1.1f) startPinch(now, rx, ry)
+                  } else if (pr > 0.42f || idxR < 0.95f) {
+                      endPinch(now, true)
+                  }
+                  if (pinching) movePinch()
+
+                  // holat (posture)
+                  val eI = ext(h, 8, 5)
+                  val eM = ext(h, 12, 9)
+                  val eR = ext(h, 16, 13)
+                  val eP = ext(h, 20, 17)
+                  val raw = when {
+                      pinching -> P.PINCH
+                      !eI && !eM && !eR && !eP -> P.FIST
+                      eI && !eM && !eR && !eP -> P.POINT
+                      eI && eM && !eR && !eP -> P.PEACE
+                      eI && eM && eR && !eP -> P.THREE
+                      eI && eM && eR && eP -> P.PALM
+                      else -> P.NONE
+                  }
+                  if (raw != cand) { cand = raw; candSince = now }
+                  if (cand != post && now - candSince >= 120) {
+                      val old = post
+                      post = cand
+                      postSince = now
+                      fired = false
+                      if (old == P.THREE) finishDraw()
+                      if (old == P.PALM) ctrl = false
+                      if (post == P.THREE) { path.clear(); trail.clear() }
+                  }
+                  label = post.label
+                  val held = now - postSince
+                  when (post) {
+                      P.FIST -> if (!fired && held >= 600) { fired = true; emit(HandEvent.Back) }
+                      P.PEACE -> if (!fired && held >= 600) { fired = true; emit(HandEvent.Home) }
+                      P.PALM -> {
+                          if (!fired && held >= 700) {
+                              fired = true
+                              ctrl = true
+                              baseAng = roll(h)
+                              baseY = h[19]
+                              emit(HandEvent.Palm)
+                          } else if (ctrl) control(h)
+                      }
+                      P.THREE -> draw(rx, ry)
+                      else -> {}
+                  }
+              }
+
+              private fun startPinch(now: Long, rx: Float, ry: Float) {
+                  pinching = true
+                  dragging = false
+                  pStartX = cx; pStartY = cy
+                  pRX = rx; pRY = ry
+                  pT0 = now
+                  pLastX = cx; pLastY = cy
+                  emit(HandEvent.PinchDown(cx, cy))
+              }
+
+              private fun movePinch() {
+                  if (!dragging && hypot(cx - pStartX, cy - pStartY) > 0.04f) dragging = true
+                  if (dragging) {
+                      val dx = cx - pLastX
+                      val dy = cy - pLastY
+                      if (dx != 0f || dy != 0f) {
+                          emit(HandEvent.PinchMove(cx, cy, dx, dy))
+                          pLastX = cx
+                          pLastY = cy
+                      }
+                  }
+              }
+
+              private fun endPinch(now: Long, tapAllowed: Boolean) {
+                  val tap = tapAllowed && !dragging && now - pT0 < 900
+                  emit(HandEvent.PinchUp(cx, cy, pStartX, pStartY, pRX, pRY, tap))
+                  pinching = false
+                  dragging = false
+              }
+
+              private fun control(h: FloatArray) {
+                  if (!Prefs.on("f_volbright")) return
+                  val ang = roll(h)
+                  var dAng = ang - baseAng
+                  if (dAng > 180f) dAng -= 360f
+                  if (dAng < -180f) dAng += 360f
+                  val dMove = baseY - h[19]
+                  if (dAng >= 18f) { emit(HandEvent.Volume(1)); baseAng = ang; baseY = h[19] }
+                  else if (dAng <= -18f) { emit(HandEvent.Volume(-1)); baseAng = ang; baseY = h[19] }
+                  else if (dMove >= 0.08f) { emit(HandEvent.Bright(1)); baseAng = ang; baseY = h[19] }
+                  else if (dMove <= -0.08f) { emit(HandEvent.Bright(-1)); baseAng = ang; baseY = h[19] }
+              }
+
+              private fun draw(rx: Float, ry: Float) {
+                  if (!Prefs.on("f_draw")) return
+                  val x = rx * aspect
+                  val last = path.lastOrNull()
+                  if (last == null || hypot(x - last.first, ry - last.second) > 0.004f) {
+                      path.add(Pair(x, ry))
+                      trail.add(cx)
+                      trail.add(cy)
+                      if (path.size > 400) path.removeAt(0)
+                      if (trail.size > 800) { trail.removeAt(0); trail.removeAt(0) }
+                  }
+              }
+
+              private fun finishDraw() {
+                  if (path.size >= 8) {
+                      val c = LetterRecognizer.recognize(path)
+                      if (c != null) emit(HandEvent.Letter(c))
+                  }
+                  path.clear()
+                  trail.clear()
+              }
+
+              private fun zoom(h0: FloatArray, h1: FloatArray) {
+                  val dx = (h0[18] - h1[18]) * aspect
+                  val dy = h0[19] - h1[19]
+                  val dist = sqrt(dx * dx + dy * dy)
+                  if (prevD > 0.01f) {
+                      zoomAcc *= (dist / prevD).coerceIn(0.7f, 1.4f)
+                      if (zoomAcc > 1.2f || zoomAcc < 0.83f) { emit(HandEvent.Zoom(zoomAcc)); zoomAcc = 1f }
+                  }
+                  prevD = dist
+              }
+
+              private fun onLost(now: Long) {
+                  if (pinching) endPinch(now, false)
+                  if (post == P.THREE) finishDraw()
+                  post = P.NONE
+                  cand = P.NONE
+                  ctrl = false
+                  fired = false
+                  if (cursorVisible) { cursorVisible = false; emit(HandEvent.Cursor(cx, cy, false)) }
+                  haveCursor = false
+                  prevD = 0f
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandEvent.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          sealed class HandEvent {
+              class Frame(val hands: List<FloatArray>, val fps: Int, val posture: String, val trail: FloatArray?) : HandEvent()
+              class Cursor(val x: Float, val y: Float, val visible: Boolean) : HandEvent()
+              class PinchDown(val x: Float, val y: Float) : HandEvent()
+              class PinchMove(val x: Float, val y: Float, val dx: Float, val dy: Float) : HandEvent()
+              class PinchUp(val x: Float, val y: Float, val sx: Float, val sy: Float, val rx: Float, val ry: Float, val tap: Boolean) : HandEvent()
+              object Back : HandEvent()
+              object Home : HandEvent()
+              object Palm : HandEvent()
+              class Zoom(val factor: Float) : HandEvent()
+              class Volume(val step: Int) : HandEvent()
+              class Bright(val step: Int) : HandEvent()
+              class Letter(val ch: Char) : HandEvent()
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandOverlayView.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.content.Context
+          import android.graphics.Canvas
+          import android.graphics.Color
+          import android.graphics.Paint
+          import android.graphics.RectF
+          import android.view.View
+
+          class HandOverlayView(context: Context) : View(context) {
+              var showMini = true
+              var colMain = Color.CYAN
+              var colLight = Color.WHITE
+
+              private var cx = 0.5f
+              private var cy = 0.5f
+              private var vis = false
+              private var down = false
+              private var hand: FloatArray? = null
+              private var trail: FloatArray? = null
+              private val dens = resources.displayMetrics.density
+
+              private val conn = listOf(
+                  0 to 1, 1 to 2, 2 to 3, 3 to 4,
+                  0 to 5, 5 to 6, 6 to 7, 7 to 8,
+                  0 to 9, 9 to 10, 10 to 11, 11 to 12,
+                  0 to 13, 13 to 14, 14 to 15, 15 to 16,
+                  0 to 17, 17 to 18, 18 to 19, 19 to 20,
+                  5 to 9, 9 to 13, 13 to 17
+              )
+              private val pLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 2.5f * dens; strokeCap = Paint.Cap.ROUND }
+              private val pDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+              private val pBox = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.5f * dens; alpha = 120 }
+              private val pCur = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 3f * dens }
+              private val pTrail = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f * dens; strokeCap = Paint.Cap.ROUND }
+
+              init { isClickable = false; isFocusable = false }
+
+              fun setCursor(x: Float, y: Float, v: Boolean) { cx = x; cy = y; vis = v; postInvalidate() }
+              fun setPinch(d: Boolean) { down = d; postInvalidate() }
+              fun setFrame(h: List<FloatArray>, t: FloatArray?) { hand = h.firstOrNull(); trail = t; postInvalidate() }
+
+              override fun onDraw(c: Canvas) {
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+
+                  val t = trail
+                  if (t != null && t.size >= 4) {
+                      pTrail.color = colLight
+                      var i = 2
+                      while (i + 1 < t.size) {
+                          c.drawLine(t[i - 2] * w, t[i - 1] * h, t[i] * w, t[i + 1] * h, pTrail)
+                          i += 2
+                      }
+                  }
+
+                  val hd = hand
+                  if (showMini && hd != null && hd.size >= 42) {
+                      val bw = 110f * dens
+                      val bh = 146f * dens
+                      val l = w - bw - 12f * dens
+                      val tp = h - bh - 48f * dens
+                      pBox.color = colMain
+                      pBox.alpha = 120
+                      c.drawRoundRect(RectF(l, tp, l + bw, tp + bh), 12f * dens, 12f * dens, pBox)
+                      pLine.color = colMain
+                      pDot.color = colLight
+                      for ((a, b) in conn) {
+                          c.drawLine(l + (1f - hd[2 * a]) * bw, tp + hd[2 * a + 1] * bh, l + (1f - hd[2 * b]) * bw, tp + hd[2 * b + 1] * bh, pLine)
+                      }
+                      for (k in 0 until 21) c.drawCircle(l + (1f - hd[2 * k]) * bw, tp + hd[2 * k + 1] * bh, 2.2f * dens, pDot)
+                  }
+
+                  if (vis) {
+                      val x = cx * w
+                      val y = cy * h
+                      pCur.color = colLight
+                      pCur.style = if (down) Paint.Style.FILL else Paint.Style.STROKE
+                      c.drawCircle(x, y, (if (down) 11f else 20f) * dens, pCur)
+                      pDot.color = colMain
+                      c.drawCircle(x, y, 3f * dens, pDot)
+                  }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandService.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.Manifest
+          import android.annotation.SuppressLint
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.content.BroadcastReceiver
+          import android.content.Context
+          import android.content.Intent
+          import android.content.IntentFilter
+          import android.content.pm.PackageManager
+          import android.content.pm.ServiceInfo
+          import android.graphics.Bitmap
+          import android.graphics.Matrix
+          import android.graphics.PixelFormat
+          import android.os.Build
+          import android.os.Handler
+          import android.os.IBinder
+          import android.os.Looper
+          import android.os.SystemClock
+          import android.provider.Settings
+          import android.telecom.TelecomManager
+          import android.telephony.TelephonyManager
+          import android.util.DisplayMetrics
+          import android.util.Log
+          import android.util.Size
+          import android.view.WindowManager
+          import androidx.camera.core.CameraSelector
+          import androidx.camera.core.ImageAnalysis
+          import androidx.camera.core.ImageProxy
+          import androidx.camera.lifecycle.ProcessCameraProvider
+          import androidx.core.app.NotificationCompat
+          import androidx.core.content.ContextCompat
+          import androidx.lifecycle.LifecycleService
+          import java.util.concurrent.Executors
+          import kotlin.math.max
+
+          @Suppress("DEPRECATION")
+          class HandService : LifecycleService() {
+
+              companion object {
+                  const val ACTION_RELOAD = "hc.reload"
+                  const val ACTION_STOP = "hc.stop"
+                  private const val NOTIF_ID = 7
+
+                  fun start(c: Context) { ContextCompat.startForegroundService(c, Intent(c, HandService::class.java)) }
+                  fun reload(c: Context) { ContextCompat.startForegroundService(c, Intent(c, HandService::class.java).setAction(ACTION_RELOAD)) }
+                  fun stop(c: Context) { c.startService(Intent(c, HandService::class.java).setAction(ACTION_STOP)) }
+              }
+
+              private val handler = Handler(Looper.getMainLooper())
+              private val executor = Executors.newSingleThreadExecutor()
+              private var tracker: HandTracker? = null
+              private var engine: HandEngine? = null
+              private var provider: ProcessCameraProvider? = null
+              @Volatile private var camOn = false
+              @Volatile private var bgActive = false
+              private var idle = 0
+              private var overlay: HandOverlayView? = null
+              private var wm: WindowManager? = null
+              private val dm = DisplayMetrics()
+              private var frames = 0
+              private var fps = 0
+              private var fpsT = 0L
+              private var phoneRx: BroadcastReceiver? = null
+
+              private val tick = object : Runnable {
+                  override fun run() {
+                      bgActive = Prefs.on("g_global") && Settings.canDrawOverlays(this@HandService) && HandAccessibilityService.inst != null
+                      val fgOn = HandBus.fg != null
+                      if (!fgOn && bgActive) showOverlay() else hideOverlay()
+                      if (!fgOn && !bgActive) {
+                          idle++
+                          if (idle >= 3 && camOn) stopCamera()
+                      } else idle = 0
+                      handler.postDelayed(this, 2000)
+                  }
+              }
+
+              override fun onCreate() {
+                  super.onCreate()
+                  Prefs.init(this)
+                  wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                  wm?.defaultDisplay?.getRealMetrics(dm)
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      val ch = NotificationChannel("hc", "Hand Control", NotificationManager.IMPORTANCE_LOW)
+                      getSystemService(NotificationManager::class.java).createNotificationChannel(ch)
+                  }
+                  try { startFg() } catch (e: Exception) {
+                      Log.e("HandControl", "foreground: " + e.message)
+                      stopSelf()
+                      return
+                  }
+                  registerPhone()
+                  handler.post(tick)
+              }
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  super.onStartCommand(intent, flags, startId)
+                  when (intent?.action) {
+                      ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
+                      ACTION_RELOAD -> {
+                          try { startFg() } catch (e: Exception) { }
+                          tracker?.close()
+                          tracker = null
+                          engine = null
+                          registerPhone()
+                          ensureCamera()
+                      }
+                      else -> {
+                          try { startFg() } catch (e: Exception) { }
+                          ensureCamera()
+                      }
+                  }
+                  return START_NOT_STICKY
+              }
+
+              override fun onBind(intent: Intent): IBinder? { super.onBind(intent); return null }
+
+              override fun onDestroy() {
+                  super.onDestroy()
+                  handler.removeCallbacksAndMessages(null)
+                  hideOverlay()
+                  try { provider?.unbindAll() } catch (e: Exception) { }
+                  camOn = false
+                  tracker?.close()
+                  tracker = null
+                  executor.shutdown()
+                  try { phoneRx?.let { unregisterReceiver(it) } } catch (e: Exception) { }
+              }
+
+              // ---------- bildirishnoma ----------
+              private fun notif(): Notification {
+                  val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                  val stop = PendingIntent.getService(this, 1, Intent(this, HandService::class.java).setAction(ACTION_STOP), flags)
+                  val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), flags)
+                  return NotificationCompat.Builder(this, "hc")
+                      .setSmallIcon(android.R.drawable.ic_menu_view)
+                      .setContentTitle("Hand Control ishlayapti")
+                      .setContentText("Kamera faqat qo'lni kuzatadi. Hech narsa saqlanmaydi.")
+                      .setContentIntent(open)
+                      .addAction(0, "To'xtatish", stop)
+                      .setOngoing(true)
+                      .build()
+              }
+
+              private fun startFg() {
+                  val n = notif()
+                  if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_CAMERA)
+                  else startForeground(NOTIF_ID, n)
+              }
+
+              // ---------- kamera ----------
+              private fun ensureTracker() {
+                  if (tracker != null) return
+                  engine = HandEngine { ev -> route(ev) }
+                  tracker = HandTracker(this, if (Prefs.on("f_zoom")) 2 else 1, Prefs.on("gpu")) { hands -> onHands(hands) }
+              }
+
+              private fun ensureCamera() {
+                  ensureTracker()
+                  if (camOn) return
+                  if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return
+                  val f = ProcessCameraProvider.getInstance(this)
+                  f.addListener({
+                      try {
+                          val p = f.get()
+                          provider = p
+                          val analysis = ImageAnalysis.Builder()
+                              .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                              .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                              .setTargetResolution(Size(320, 240))
+                              .build()
+                          analysis.setAnalyzer(executor) { proxy -> processFrame(proxy) }
+                          p.unbindAll()
+                          p.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
+                          camOn = true
+                      } catch (e: Exception) {
+                          Log.e("HandControl", "kamera: " + e.message)
+                      }
+                  }, ContextCompat.getMainExecutor(this))
+              }
+
+              private fun stopCamera() {
+                  try { provider?.unbindAll() } catch (e: Exception) { }
+                  camOn = false
+              }
+
+              private fun processFrame(proxy: ImageProxy) {
+                  try {
+                      if (HandBus.fg == null && !bgActive) return
+                      val t = tracker ?: return
+                      val plane = proxy.planes[0]
+                      val rowPixels = plane.rowStride / plane.pixelStride
+                      val wide = Bitmap.createBitmap(rowPixels, proxy.height, Bitmap.Config.ARGB_8888)
+                      wide.copyPixelsFromBuffer(plane.buffer)
+                      val m = Matrix()
+                      m.postRotate(proxy.imageInfo.rotationDegrees.toFloat())
+                      val s = 320f / max(proxy.width, proxy.height).toFloat()
+                      if (s < 1f) m.postScale(s, s)
+                      val bmp = Bitmap.createBitmap(wide, 0, 0, proxy.width, proxy.height, m, false)
+                      if (bmp !== wide) wide.recycle()
+                      engine?.aspect = bmp.width.toFloat() / bmp.height.toFloat()
+                      t.detectAsync(bmp, SystemClock.uptimeMillis())
+                  } catch (e: Exception) {
+                      Log.e("HandControl", "kadr: " + e.message)
+                  } finally {
+                      proxy.close()
+                  }
+              }
+
+              private fun onHands(hands: List<FloatArray>) {
+                  val now = SystemClock.uptimeMillis()
+                  frames++
+                  if (now - fpsT >= 1000) { fps = frames; frames = 0; fpsT = now }
+                  engine?.process(hands, now, fps)
+              }
+
+              // ---------- hodisalarni yo'naltirish ----------
+              private fun route(ev: HandEvent) { handler.post { handle(ev) } }
+
+              private fun handle(ev: HandEvent) {
+                  if (HandBus.ringing && Prefs.on("f_calls")) {
+                      if (ev is HandEvent.Palm) { acceptCall(); return }
+                      if (ev is HandEvent.Back) { endCall(); return }
+                  }
+                  if (ev is HandEvent.Volume) {
+                      if (!HandBus.ringing) SystemActions.volume(this, ev.step)
+                      return
+                  }
+                  if (ev is HandEvent.Bright) {
+                      if (!HandBus.ringing && !SystemActions.brightness(this, ev.step)) HandBus.fg?.invoke(ev)
+                      return
+                  }
+                  val fg = HandBus.fg
+                  if (fg != null) fg(ev) else background(ev)
+              }
+
+              private fun background(ev: HandEvent) {
+                  val a11y = HandAccessibilityService.inst
+                  val w = dm.widthPixels.toFloat()
+                  val h = dm.heightPixels.toFloat()
+                  when (ev) {
+                      is HandEvent.Cursor -> overlay?.setCursor(ev.x, ev.y, ev.visible)
+                      is HandEvent.PinchDown -> overlay?.setPinch(true)
+                      is HandEvent.PinchUp -> {
+                          overlay?.setPinch(false)
+                          if (a11y != null) {
+                              if (ev.tap) a11y.tap(ev.sx * w, ev.sy * h)
+                              else a11y.swipe(ev.sx * w, ev.sy * h, ev.x * w, ev.y * h)
+                          }
+                      }
+                      is HandEvent.Back -> a11y?.back()
+                      is HandEvent.Home -> a11y?.home()
+                      is HandEvent.Zoom -> a11y?.pinch(w / 2f, h / 2f, ev.factor)
+                      is HandEvent.Letter -> launchLetter(ev.ch)
+                      else -> {}
+                  }
+              }
+
+              private fun launchLetter(ch: Char) {
+                  if (!Prefs.on("f_draw")) return
+                  val app = AppList.load(this).firstOrNull { AppList.firstLetter(it.label) == ch } ?: return
+                  AppList.launch(this, app.pkg)
+              }
+
+              // ---------- overlay (boshqa ilovalar ustida kursor) ----------
+              private fun showOverlay() {
+                  if (overlay != null) return
+                  try {
+                      val v = HandOverlayView(this)
+                      v.showMini = false
+                      val th = Themes.current()
+                      v.colMain = th.main
+                      v.colLight = th.light
+                      val type = if (Build.VERSION.SDK_INT >= 26) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                                 else WindowManager.LayoutParams.TYPE_PHONE
+                      val lp = WindowManager.LayoutParams(
+                          WindowManager.LayoutParams.MATCH_PARENT,
+                          WindowManager.LayoutParams.MATCH_PARENT,
+                          type,
+                          WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                              WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                              WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                              WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                          PixelFormat.TRANSLUCENT
+                      )
+                      wm?.addView(v, lp)
+                      overlay = v
+                  } catch (e: Exception) {
+                      Log.e("HandControl", "overlay: " + e.message)
+                  }
+              }
+
+              private fun hideOverlay() {
+                  val o = overlay ?: return
+                  try { wm?.removeView(o) } catch (e: Exception) { }
+                  overlay = null
+              }
+
+              // ---------- qo'ng'iroq ----------
+              private fun registerPhone() {
+                  try { phoneRx?.let { unregisterReceiver(it) } } catch (e: Exception) { }
+                  val r = object : BroadcastReceiver() {
+                      override fun onReceive(c: Context?, i: Intent?) {
+                          HandBus.ringing = i?.getStringExtra(TelephonyManager.EXTRA_STATE) == TelephonyManager.EXTRA_STATE_RINGING
+                      }
+                  }
+                  phoneRx = r
+                  try {
+                      ContextCompat.registerReceiver(this, r, IntentFilter(TelephonyManager.ACTION_PHONE_STATE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+                  } catch (e: Exception) { }
+              }
+
+              @SuppressLint("MissingPermission")
+              private fun acceptCall() {
+                  try {
+                      if (Build.VERSION.SDK_INT >= 26 &&
+                          ContextCompat.checkSelfPermission(this, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+                      ) {
+                          (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).acceptRingingCall()
+                      }
+                  } catch (e: Exception) { }
+              }
+
+              @SuppressLint("MissingPermission")
+              private fun endCall() {
+                  try {
+                      if (Build.VERSION.SDK_INT >= 28 &&
+                          ContextCompat.checkSelfPermission(this, Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+                      ) {
+                          (getSystemService(Context.TELECOM_SERVICE) as TelecomManager).endCall()
+                      }
+                  } catch (e: Exception) { }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/HandTracker.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.content.Context
+          import android.graphics.Bitmap
+          import android.util.Log
+          import com.google.mediapipe.framework.image.BitmapImageBuilder
+          import com.google.mediapipe.tasks.core.BaseOptions
+          import com.google.mediapipe.tasks.core.Delegate
+          import com.google.mediapipe.tasks.vision.core.RunningMode
+          import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker
+          import com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarkerResult
+
+          class HandTracker(
+              private val ctx: Context,
+              private val numHands: Int,
+              useGpu: Boolean,
+              private val onResult: (List<FloatArray>) -> Unit
+          ) {
+              private var landmarker: HandLandmarker? = null
+              @Volatile private var usingGpu = false
+              private var lastTs = 0L
+              @Volatile private var framesSent = 0
+              @Volatile private var resultsGot = 0
+
+              init {
+                  landmarker = if (useGpu) build(true) else null
+                  usingGpu = landmarker != null
+                  if (landmarker == null) landmarker = build(false)
+              }
+
+              private fun build(gpu: Boolean): HandLandmarker? {
+                  return try {
+                      val bo = BaseOptions.builder().setModelAssetPath("hand_landmarker.task")
+                      if (gpu) bo.setDelegate(Delegate.GPU)
+                      val options = HandLandmarker.HandLandmarkerOptions.builder()
+                          .setBaseOptions(bo.build())
+                          .setNumHands(numHands)
+                          .setRunningMode(RunningMode.LIVE_STREAM)
+                          .setMinHandDetectionConfidence(0.5f)
+                          .setMinHandPresenceConfidence(0.5f)
+                          .setMinTrackingConfidence(0.5f)
+                          .setResultListener { result, _ -> handleResult(result) }
+                          .setErrorListener { e -> Log.e("HandControl", "xato: " + e.message) }
+                          .build()
+                      HandLandmarker.createFromOptions(ctx, options)
+                  } catch (e: Throwable) {
+                      Log.e("HandControl", "yaratilmadi (gpu=" + gpu + "): " + e.message)
+                      null
+                  }
+              }
+
+              private fun handleResult(result: HandLandmarkerResult) {
+                  resultsGot++
+                  val out = ArrayList<FloatArray>()
+                  for (hand in result.landmarks()) {
+                      if (hand.size < 21) continue
+                      val a = FloatArray(hand.size * 2)
+                      for (i in hand.indices) {
+                          a[2 * i] = hand[i].x()
+                          a[2 * i + 1] = hand[i].y()
+                      }
+                      out.add(a)
+                  }
+                  onResult(out)
+              }
+
+              private fun fallbackToCpu() {
+                  usingGpu = false
+                  val old = landmarker
+                  landmarker = build(false)
+                  try { old?.close() } catch (e: Throwable) { }
+              }
+
+              fun detectAsync(bitmap: Bitmap, timestampMs: Long) {
+                  framesSent++
+                  if (usingGpu && framesSent > 40 && resultsGot == 0) fallbackToCpu()
+                  val ts = if (timestampMs <= lastTs) lastTs + 1 else timestampMs
+                  lastTs = ts
+                  val mpImage = BitmapImageBuilder(bitmap).build()
+                  landmarker?.detectAsync(mpImage, ts)
+              }
+
+              fun close() {
+                  try { landmarker?.close() } catch (e: Throwable) { }
+                  landmarker = null
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/LetterRecognizer.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import kotlin.math.cos
+          import kotlin.math.hypot
+          import kotlin.math.max
+          import kotlin.math.sin
+          import kotlin.math.sqrt
+
+          private typealias Pts = List<Pair<Float, Float>>
+
+          object LetterRecognizer {
+              private const val N = 48
+
+              private fun pts(vararg v: Float): Pts {
+                  val out = ArrayList<Pair<Float, Float>>()
+                  var i = 0
+                  while (i + 1 < v.size) { out.add(Pair(v[i], v[i + 1])); i += 2 }
+                  return out
+              }
+
+              private fun arc(a0: Double, a1: Double, steps: Int = 16): Pts {
+                  val out = ArrayList<Pair<Float, Float>>()
+                  for (i in 0..steps) {
+                      val a = Math.toRadians(a0 + (a1 - a0) * i / steps)
+                      out.add(Pair((0.5 + 0.5 * cos(a)).toFloat(), (0.5 + 0.5 * sin(a)).toFloat()))
+                  }
+                  return out
+              }
+
+              private val raw: Map<Char, List<Pts>> = mapOf(
+                  'A' to listOf(pts(0f, 1f, 0.5f, 0f, 1f, 1f)),
+                  'B' to listOf(pts(0f, 1f, 0f, 0f, 0.8f, 0.12f, 0.85f, 0.38f, 0f, 0.5f, 0.9f, 0.62f, 0.9f, 0.88f, 0f, 1f)),
+                  'C' to listOf(arc(315.0, 45.0)),
+                  'D' to listOf(pts(0f, 0f, 0f, 1f, 0.5f, 0.95f, 0.85f, 0.7f, 0.95f, 0.5f, 0.85f, 0.3f, 0.5f, 0.05f, 0f, 0f)),
+                  'E' to listOf(pts(1f, 0f, 0f, 0f, 0f, 0.5f, 0.8f, 0.5f, 0f, 0.5f, 0f, 1f, 1f, 1f)),
+                  'F' to listOf(pts(1f, 0f, 0f, 0f, 0f, 0.5f, 0.7f, 0.5f, 0f, 0.5f, 0f, 1f)),
+                  'G' to listOf(arc(315.0, 0.0) + pts(0.55f, 0.5f)),
+                  'H' to listOf(pts(0f, 0f, 0f, 1f, 0f, 0.5f, 1f, 0.5f, 1f, 0f, 1f, 1f)),
+                  'I' to listOf(pts(0.5f, 0f, 0.5f, 1f)),
+                  'J' to listOf(pts(1f, 0f, 1f, 0.8f, 0.6f, 1f, 0.2f, 0.8f)),
+                  'K' to listOf(pts(0f, 0f, 0f, 1f, 0f, 0.5f, 1f, 0f, 0f, 0.5f, 1f, 1f)),
+                  'L' to listOf(pts(0f, 0f, 0f, 1f, 1f, 1f)),
+                  'M' to listOf(pts(0f, 1f, 0f, 0f, 0.5f, 0.6f, 1f, 0f, 1f, 1f)),
+                  'N' to listOf(pts(0f, 1f, 0f, 0f, 1f, 1f, 1f, 0f)),
+                  'O' to listOf(arc(270.0, -90.0, 24), arc(270.0, 630.0, 24)),
+                  'P' to listOf(pts(0f, 1f, 0f, 0f, 0.9f, 0.1f, 0.9f, 0.45f, 0f, 0.55f)),
+                  'Q' to listOf(arc(270.0, -90.0, 24) + pts(0.6f, 0.6f, 1f, 1f)),
+                  'R' to listOf(pts(0f, 1f, 0f, 0f, 0.9f, 0.1f, 0.9f, 0.45f, 0f, 0.55f, 1f, 1f)),
+                  'S' to listOf(pts(0.9f, 0.15f, 0.5f, 0f, 0.1f, 0.15f, 0.1f, 0.35f, 0.5f, 0.5f, 0.9f, 0.65f, 0.9f, 0.85f, 0.5f, 1f, 0.1f, 0.85f)),
+                  'T' to listOf(pts(0f, 0f, 1f, 0f, 0.5f, 0f, 0.5f, 1f)),
+                  'U' to listOf(pts(0f, 0f, 0f, 0.8f, 0.3f, 1f, 0.7f, 1f, 1f, 0.8f, 1f, 0f)),
+                  'V' to listOf(pts(0f, 0f, 0.5f, 1f, 1f, 0f)),
+                  'W' to listOf(pts(0f, 0f, 0.25f, 1f, 0.5f, 0.4f, 0.75f, 1f, 1f, 0f)),
+                  'X' to listOf(pts(0f, 0f, 1f, 1f, 0.5f, 0.5f, 1f, 0f, 0f, 1f)),
+                  'Y' to listOf(pts(0f, 0f, 0.5f, 0.5f, 1f, 0f, 0.5f, 0.5f, 0.5f, 1f)),
+                  'Z' to listOf(pts(0f, 0f, 1f, 0f, 0f, 1f, 1f, 1f))
+              )
+
+              private val tpl: List<Pair<Char, Pts>> by lazy {
+                  raw.flatMap { (c, l) -> l.mapNotNull { t -> norm(t)?.let { Pair(c, it) } } }
+              }
+
+              private fun resample(p: Pts, n: Int): Pts {
+                  var total = 0f
+                  for (i in 1 until p.size) total += hypot(p[i].first - p[i - 1].first, p[i].second - p[i - 1].second)
+                  if (total <= 0f) return emptyList()
+                  val step = total / (n - 1)
+                  val pts = ArrayList<Pair<Float, Float>>(p)
+                  val out = ArrayList<Pair<Float, Float>>()
+                  out.add(pts[0])
+                  var d = 0f
+                  var i = 1
+                  while (i < pts.size) {
+                      val a = pts[i - 1]
+                      val b = pts[i]
+                      val seg = hypot(b.first - a.first, b.second - a.second)
+                      if (seg > 0f && d + seg >= step) {
+                          val t = (step - d) / seg
+                          val q = Pair(a.first + t * (b.first - a.first), a.second + t * (b.second - a.second))
+                          out.add(q)
+                          pts.add(i, q)
+                          d = 0f
+                      } else d += seg
+                      i++
+                  }
+                  while (out.size < n) out.add(pts[pts.size - 1])
+                  return out.take(n)
+              }
+
+              private fun norm(p: Pts): Pts? {
+                  if (p.size < 2) return null
+                  val r = resample(p, N)
+                  if (r.size < N) return null
+                  var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+                  var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+                  for (q in r) {
+                      if (q.first < minX) minX = q.first
+                      if (q.first > maxX) maxX = q.first
+                      if (q.second < minY) minY = q.second
+                      if (q.second > maxY) maxY = q.second
+                  }
+                  val size = max(maxX - minX, maxY - minY)
+                  if (size < 1e-4f) return null
+                  val s = 1f / size
+                  var cx = 0f
+                  var cy = 0f
+                  for (q in r) { cx += q.first * s; cy += q.second * s }
+                  cx /= r.size
+                  cy /= r.size
+                  return r.map { Pair(it.first * s - cx, it.second * s - cy) }
+              }
+
+              private fun dist(a: Pts, b: Pts): Float {
+                  var sum = 0f
+                  for (i in a.indices) {
+                      val dx = a[i].first - b[i].first
+                      val dy = a[i].second - b[i].second
+                      sum += sqrt(dx * dx + dy * dy)
+                  }
+                  return sum / a.size
+              }
+
+              fun recognize(path: List<Pair<Float, Float>>): Char? {
+                  if (path.size < 8) return null
+                  var minX = Float.MAX_VALUE; var maxX = -Float.MAX_VALUE
+                  var minY = Float.MAX_VALUE; var maxY = -Float.MAX_VALUE
+                  for (q in path) {
+                      if (q.first < minX) minX = q.first
+                      if (q.first > maxX) maxX = q.first
+                      if (q.second < minY) minY = q.second
+                      if (q.second > maxY) maxY = q.second
+                  }
+                  if (max(maxX - minX, maxY - minY) < 0.10f) return null
+                  val q = norm(path) ?: return null
+                  var best = ' '
+                  var bestD = Float.MAX_VALUE
+                  for ((ch, t) in tpl) {
+                      val d = dist(q, t)
+                      if (d < bestD) { bestD = d; best = ch }
+                  }
+                  return if (bestD < 0.30f) best else null
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/MainActivity.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.Manifest
+          import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.graphics.Typeface
+          import android.graphics.drawable.ColorDrawable
+          import android.graphics.drawable.Drawable
+          import android.graphics.drawable.GradientDrawable
+          import android.net.Uri
+          import android.os.Build
+          import android.os.Bundle
+          import android.provider.Settings
+          import android.text.TextUtils
+          import android.view.Gravity
+          import android.view.View
+          import android.view.ViewGroup
+          import android.view.WindowManager
+          import android.widget.FrameLayout
+          import android.widget.ImageView
+          import android.widget.LinearLayout
+          import android.widget.ScrollView
+          import android.widget.TextView
+          import android.widget.Toast
+          import androidx.activity.OnBackPressedCallback
+          import androidx.activity.result.contract.ActivityResultContracts
+          import androidx.appcompat.app.AppCompatActivity
+          import androidx.appcompat.widget.SwitchCompat
+          import androidx.core.content.ContextCompat
+          import androidx.recyclerview.widget.GridLayoutManager
+          import androidx.recyclerview.widget.RecyclerView
+          import kotlin.math.max
+          import kotlin.math.min
+
+          class AppVH(val box: LinearLayout, val img: ImageView, val txt: TextView) : RecyclerView.ViewHolder(box)
+
+          class MainActivity : AppCompatActivity() {
+
+              private val MATCH = ViewGroup.LayoutParams.MATCH_PARENT
+              private val WRAP = ViewGroup.LayoutParams.WRAP_CONTENT
+
+              private var t: Theme = Themes.list[0]
+              private lateinit var root: FrameLayout
+              private lateinit var rv: RecyclerView
+              private lateinit var overlay: HandOverlayView
+              private lateinit var status: TextView
+              private lateinit var chip: TextView
+              private val adapter = AppAdapter()
+              private var allApps: List<AppItem> = emptyList()
+              private var filterCh: Char? = null
+              private var panel: FrameLayout? = null
+              private var settingsOpen = false
+              private var spans = 4
+              private var scrollTarget: View? = null
+              private var calibStep = 0
+              private var calibP1x = 0f
+              private var calibP1y = 0f
+              private var calibText: TextView? = null
+              private var calibTarget: View? = null
+              private var postureLabel: TextView? = null
+
+              private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                  startSvcIfAllowed()
+                  if (settingsOpen) openSettings()
+              }
+              private val phoneLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+                  reloadSvc()
+                  if (settingsOpen) openSettings()
+              }
+
+              // ------------------------------------------------------------------ hayot sikli
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  Prefs.init(this)
+                  window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                  allApps = AppList.load(this)
+                  buildUi()
+                  onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+                      override fun handleOnBackPressed() { if (!handBack()) moveTaskToBack(true) }
+                  })
+                  askPerms()
+                  if (!Prefs.on("tut_seen", false)) {
+                      Prefs.set("tut_seen", true)
+                      showPanel(buildTutorial())
+                  }
+              }
+
+              override fun onNewIntent(intent: Intent) {
+                  super.onNewIntent(intent)
+                  closePanel()
+                  clearFilter()
+                  rv.scrollToPosition(0)
+              }
+
+              override fun onResume() {
+                  super.onResume()
+                  HandBus.fg = { ev -> onHand(ev) }
+                  startSvcIfAllowed()
+                  allApps = AppList.load(this)
+                  applyFilter()
+                  if (settingsOpen) openSettings()
+              }
+
+              override fun onPause() {
+                  super.onPause()
+                  HandBus.fg = null
+              }
+
+              private fun has(p: String) = ContextCompat.checkSelfPermission(this, p) == PackageManager.PERMISSION_GRANTED
+
+              private fun askPerms() {
+                  val need = ArrayList<String>()
+                  if (!has(Manifest.permission.CAMERA)) need.add(Manifest.permission.CAMERA)
+                  if (Build.VERSION.SDK_INT >= 33 && !has(Manifest.permission.POST_NOTIFICATIONS)) need.add(Manifest.permission.POST_NOTIFICATIONS)
+                  if (need.isEmpty()) startSvcIfAllowed() else permLauncher.launch(need.toTypedArray())
+              }
+
+              private fun startSvcIfAllowed() {
+                  if (has(Manifest.permission.CAMERA) && Prefs.on("svc_on")) HandService.start(this)
+              }
+
+              private fun reloadSvc() {
+                  if (has(Manifest.permission.CAMERA) && Prefs.on("svc_on")) HandService.reload(this)
+              }
+
+              // ------------------------------------------------------------------ yordamchilar
+              private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
+
+              private fun glass(radius: Int = 16, fill: Int = 0x22): GradientDrawable {
+                  val g = GradientDrawable()
+                  g.setColor((t.main and 0x00FFFFFF) or (fill shl 24))
+                  g.cornerRadius = dp(radius).toFloat()
+                  g.setStroke(dp(1), (t.main and 0x00FFFFFF) or (0x66 shl 24))
+                  return g
+              }
+
+              private fun iconBtn(txt: String, action: () -> Unit): TextView {
+                  val b = TextView(this)
+                  b.text = txt
+                  b.textSize = 20f
+                  b.setTextColor(t.main)
+                  b.setPadding(dp(12), dp(6), dp(12), dp(6))
+                  b.isClickable = true
+                  b.setOnClickListener { action() }
+                  return b
+              }
+
+              private fun txt(s: String, size: Float, color: Int, bold: Boolean = false): TextView {
+                  val v = TextView(this)
+                  v.text = s
+                  v.textSize = size
+                  v.setTextColor(color)
+                  if (bold) v.typeface = Typeface.DEFAULT_BOLD
+                  val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+                  lp.topMargin = dp(8)
+                  v.layoutParams = lp
+                  return v
+              }
+
+              private fun button(label: String, action: () -> Unit): TextView {
+                  val b = TextView(this)
+                  b.text = label
+                  b.textSize = 15f
+                  b.setTextColor(t.light)
+                  b.gravity = Gravity.CENTER
+                  b.setPadding(dp(14), dp(12), dp(14), dp(12))
+                  b.background = glass()
+                  b.isClickable = true
+                  b.setOnClickListener { action() }
+                  val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+                  lp.topMargin = dp(8)
+                  b.layoutParams = lp
+                  return b
+              }
+
+              private fun toast(s: String) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
+
+              // ------------------------------------------------------------------ asosiy ekran
+              private fun buildUi() {
+                  t = Themes.current()
+                  panel = null
+                  settingsOpen = false
+                  postureLabel = null
+                  calibStep = 0
+
+                  root = FrameLayout(this)
+                  root.setBackgroundColor(t.bg)
+
+                  val col = LinearLayout(this)
+                  col.orientation = LinearLayout.VERTICAL
+
+                  val bar = LinearLayout(this)
+                  bar.orientation = LinearLayout.HORIZONTAL
+                  bar.gravity = Gravity.CENTER_VERTICAL
+                  bar.setPadding(dp(16), dp(14), dp(8), dp(6))
+                  val title = TextView(this)
+                  title.text = "HAND CONTROL"
+                  title.setTextColor(t.main)
+                  title.textSize = 17f
+                  title.typeface = Typeface.DEFAULT_BOLD
+                  title.letterSpacing = 0.12f
+                  bar.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
+                  if (Prefs.on("f_privacy")) {
+                      val dot = View(this)
+                      val g = GradientDrawable()
+                      g.shape = GradientDrawable.OVAL
+                      g.setColor(0xFF22C55E.toInt())
+                      dot.background = g
+                      bar.addView(dot, LinearLayout.LayoutParams(dp(9), dp(9)))
+                      val lbl = TextView(this)
+                      lbl.text = " kamera"
+                      lbl.setTextColor(t.light)
+                      lbl.textSize = 11f
+                      bar.addView(lbl)
+                  }
+                  bar.addView(iconBtn("?") { showPanel(buildTutorial()) })
+                  bar.addView(iconBtn("⚙") { openSettings() })
+                  bar.addView(iconBtn("ℹ") { showPanel(buildAbout()) })
+                  col.addView(bar)
+
+                  chip = TextView(this)
+                  chip.setTextColor(t.main)
+                  chip.textSize = 13f
+                  chip.setPadding(dp(12), dp(6), dp(12), dp(6))
+                  chip.background = glass(12)
+                  chip.isClickable = true
+                  chip.setOnClickListener { clearFilter() }
+                  chip.visibility = View.GONE
+                  val clp = LinearLayout.LayoutParams(WRAP, WRAP)
+                  clp.leftMargin = dp(16)
+                  col.addView(chip, clp)
+
+                  rv = RecyclerView(this)
+                  rv.layoutManager = GridLayoutManager(this, spans)
+                  rv.adapter = adapter
+                  rv.clipToPadding = false
+                  rv.setPadding(dp(8), dp(4), dp(8), dp(70))
+                  col.addView(rv, LinearLayout.LayoutParams(MATCH, 0, 1f))
+                  root.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+
+                  status = TextView(this)
+                  status.setTextColor(t.light)
+                  status.textSize = 12f
+                  status.gravity = Gravity.CENTER
+                  val slp = FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL)
+                  slp.bottomMargin = dp(18)
+                  root.addView(status, slp)
+
+                  overlay = HandOverlayView(this)
+                  overlay.colMain = t.main
+                  overlay.colLight = t.light
+                  overlay.showMini = Prefs.on("f_skel")
+                  root.addView(overlay, FrameLayout.LayoutParams(MATCH, MATCH))
+
+                  setContentView(root)
+                  applyFilter()
+              }
+
+              private fun applyFilter() {
+                  val f = filterCh
+                  adapter.items = if (f == null) allApps else allApps.filter { AppList.firstLetter(it.label) == f }
+                  adapter.notifyDataSetChanged()
+                  if (::chip.isInitialized) {
+                      if (f == null) chip.visibility = View.GONE
+                      else { chip.text = "Filtr: " + f + "   ✕"; chip.visibility = View.VISIBLE }
+                  }
+              }
+
+              private fun clearFilter() { filterCh = null; applyFilter() }
+
+              private fun rebuild() {
+                  val open = settingsOpen
+                  buildUi()
+                  if (open) openSettings()
+              }
+
+              inner class AppAdapter : RecyclerView.Adapter<AppVH>() {
+                  var items: List<AppItem> = emptyList()
+                  private val cache = HashMap<String, Drawable>()
+
+                  override fun onCreateViewHolder(p: ViewGroup, vt: Int): AppVH {
+                      val box = LinearLayout(this@MainActivity)
+                      box.orientation = LinearLayout.VERTICAL
+                      box.gravity = Gravity.CENTER_HORIZONTAL
+                      box.setPadding(dp(4), dp(10), dp(4), dp(10))
+                      box.isClickable = true
+                      box.layoutParams = RecyclerView.LayoutParams(MATCH, WRAP)
+                      val img = ImageView(this@MainActivity)
+                      box.addView(img, LinearLayout.LayoutParams(dp(48), dp(48)))
+                      val tx = TextView(this@MainActivity)
+                      tx.setTextColor(t.light)
+                      tx.textSize = 11f
+                      tx.gravity = Gravity.CENTER
+                      tx.maxLines = 1
+                      tx.ellipsize = TextUtils.TruncateAt.END
+                      val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+                      lp.topMargin = dp(4)
+                      box.addView(tx, lp)
+                      return AppVH(box, img, tx)
+                  }
+
+                  override fun onBindViewHolder(h: AppVH, i: Int) {
+                      val a = items[i]
+                      h.txt.text = a.label
+                      h.txt.setTextColor(t.light)
+                      val ic = cache.getOrPut(a.pkg) {
+                          try { packageManager.getApplicationIcon(a.pkg) } catch (e: Exception) { ColorDrawable(0) }
+                      }
+                      h.img.setImageDrawable(ic)
+                      h.box.background = glass(14, 0x14)
+                      h.box.setOnClickListener { AppList.launch(this@MainActivity, a.pkg) }
+                  }
+
+                  override fun getItemCount(): Int = items.size
+              }
+
+              // ------------------------------------------------------------------ panellar
+              private fun makePanel(title: String, body: View): FrameLayout {
+                  val p = FrameLayout(this)
+                  p.setBackgroundColor(t.bg)
+                  p.isClickable = true
+                  val col = LinearLayout(this)
+                  col.orientation = LinearLayout.VERTICAL
+                  val head = LinearLayout(this)
+                  head.gravity = Gravity.CENTER_VERTICAL
+                  head.setPadding(dp(16), dp(14), dp(8), dp(6))
+                  val tt = TextView(this)
+                  tt.text = title
+                  tt.setTextColor(t.main)
+                  tt.textSize = 18f
+                  tt.typeface = Typeface.DEFAULT_BOLD
+                  head.addView(tt, LinearLayout.LayoutParams(0, WRAP, 1f))
+                  head.addView(iconBtn("✕") { closePanel() })
+                  col.addView(head)
+                  val sv = ScrollView(this)
+                  sv.addView(body)
+                  col.addView(sv, LinearLayout.LayoutParams(MATCH, 0, 1f))
+                  p.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+                  return p
+              }
+
+              private fun showPanel(p: FrameLayout) {
+                  closePanel()
+                  panel = p
+                  root.addView(p, root.indexOfChild(overlay), FrameLayout.LayoutParams(MATCH, MATCH))
+              }
+
+              private fun closePanel() {
+                  panel?.let { root.removeView(it) }
+                  panel = null
+                  settingsOpen = false
+                  postureLabel = null
+                  calibStep = 0
+                  calibText = null
+                  calibTarget = null
+              }
+
+              private fun body(): LinearLayout {
+                  val b = LinearLayout(this)
+                  b.orientation = LinearLayout.VERTICAL
+                  b.setPadding(dp(14), dp(4), dp(14), dp(40))
+                  return b
+              }
+
+              // ---- qo'llanma
+              private fun buildTutorial(): FrameLayout {
+                  val b = body()
+                  val live = txt("Hozir: -", 15f, t.main, true)
+                  postureLabel = live
+                  b.addView(live)
+                  val tut = listOf(
+                      Triple("☝️", "Ko'rsatkich barmoq", "Barmoq uchi ekrandagi kursorni boshqaradi. Qo'lingizni old kameraga qarata ushlang."),
+                      Triple("🤏", "Chimdish", "Bosh va ko'rsatkich barmoqni birlashtiring: bosish (ilovani ochish). Chimdib turib siljitsangiz: scroll."),
+                      Triple("✊", "Mushtlash (0,6 s)", "Orqaga qaytish. Qo'ng'iroq paytida: rad etish."),
+                      Triple("✌️", "Ikki barmoq (0,6 s)", "Uyga qaytish."),
+                      Triple("🖐", "Ochiq kaft (0,7 s ushlab)", "Keyin kaftni o'ngga/chapga qiyshaytiring: ovoz. Yuqoriga/pastga siljiting: yorqinlik. Qo'ng'iroq paytida: javob berish."),
+                      Triple("🤟", "Uch barmoq", "Ko'rsatkich, o'rta va nomsiz barmoqni ko'tarib, havoda harfni bir chiziqda chizing. Masalan T: chapdan o'ngga, so'ng o'rtadan pastga. Barmoqlarni tushirsangiz harf aniqlanadi."),
+                      Triple("🙌", "Ikki qo'l", "Ikki qo'lni uzoqlashtirsangiz kattalashadi, yaqinlashtirsangiz kichrayadi."),
+                      Triple("👆", "Oddiy tegish ham ishlaydi", "Telefon ekraniga barmoq bilan ham tegishingiz mumkin.")
+                  )
+                  for ((e, h, s) in tut) {
+                      val r = LinearLayout(this)
+                      r.orientation = LinearLayout.HORIZONTAL
+                      r.gravity = Gravity.CENTER_VERTICAL
+                      r.setPadding(dp(12), dp(10), dp(12), dp(10))
+                      r.background = glass()
+                      val em = TextView(this)
+                      em.text = e
+                      em.textSize = 30f
+                      r.addView(em, LinearLayout.LayoutParams(dp(52), WRAP))
+                      val c = LinearLayout(this)
+                      c.orientation = LinearLayout.VERTICAL
+                      val a = TextView(this)
+                      a.text = h
+                      a.setTextColor(t.light)
+                      a.textSize = 15f
+                      a.typeface = Typeface.DEFAULT_BOLD
+                      val d = TextView(this)
+                      d.text = s
+                      d.setTextColor(0xFF8AA7B0.toInt())
+                      d.textSize = 12f
+                      c.addView(a)
+                      c.addView(d)
+                      r.addView(c, LinearLayout.LayoutParams(0, WRAP, 1f))
+                      val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+                      lp.topMargin = dp(8)
+                      b.addView(r, lp)
+                  }
+                  return makePanel("Qanday boshqariladi", b)
+              }
+
+              // ---- haqida
+              private fun buildAbout(): FrameLayout {
+                  val b = body()
+                  val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
+                  b.addView(txt("Hand Control", 24f, t.main, true))
+                  b.addView(txt("Qo'l harakatlari bilan telefonni boshqaring. Ilova offlayn ishlaydi: internetga chiqmaydi, kamera tasviri saqlanmaydi.", 14f, t.light))
+                  b.addView(txt("Muallif: Shoxrux", 16f, t.light, true))
+                  b.addView(txt("Versiya: " + ver, 13f, t.light))
+                  b.addView(txt("Litsenziya: MIT", 13f, t.light))
+                  b.addView(button("📣 Telegram kanal") {
+                      try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Hand_Control_Chanel"))) }
+                      catch (e: Exception) { toast("Telegram yoki brauzer topilmadi") }
+                  })
+                  b.addView(button("🏠 Asosiy ekran (launcher) qilish") {
+                      try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) { toast("Sozlamalarni ochib bo'lmadi") }
+                  })
+                  return makePanel("Haqida", b)
+              }
+
+              // ---- sozlamalar
+              private fun sec(s: String): TextView {
+                  val v = txt(s.uppercase(), 12f, t.main, true)
+                  v.setPadding(dp(4), dp(14), 0, 0)
+                  return v
+              }
+
+              private fun row(title: String, sub: String, key: String, def: Boolean, onChange: (Boolean) -> Unit): View {
+                  val r = LinearLayout(this)
+                  r.orientation = LinearLayout.HORIZONTAL
+                  r.gravity = Gravity.CENTER_VERTICAL
+                  r.setPadding(dp(14), dp(10), dp(10), dp(10))
+                  r.background = glass()
+                  val tx = LinearLayout(this)
+                  tx.orientation = LinearLayout.VERTICAL
+                  val a = TextView(this)
+                  a.text = title
+                  a.setTextColor(t.light)
+                  a.textSize = 15f
+                  val b = TextView(this)
+                  b.text = sub
+                  b.setTextColor(0xFF8AA7B0.toInt())
+                  b.textSize = 11f
+                  tx.addView(a)
+                  tx.addView(b)
+                  r.addView(tx, LinearLayout.LayoutParams(0, WRAP, 1f))
+                  val sw = SwitchCompat(this)
+                  sw.isChecked = Prefs.on(key, def)
+                  sw.setOnCheckedChangeListener { _, c -> Prefs.set(key, c); onChange(c) }
+                  r.addView(sw)
+                  r.isClickable = true
+                  r.setOnClickListener { sw.toggle() }
+                  val lp = LinearLayout.LayoutParams(MATCH, WRAP)
+                  lp.topMargin = dp(8)
+                  r.layoutParams = lp
+                  return r
+              }
+
+              private fun permBtn(label: String, ok: Boolean, action: () -> Unit): TextView =
+                  button((if (ok) "✅ " else "❌ ") + label, action)
+
+              private fun openSettings() {
+                  showPanel(buildSettings())
+                  settingsOpen = true
+              }
+
+              private fun buildSettings(): FrameLayout {
+                  val b = body()
+                  b.addView(sec("Asosiy"))
+                  b.addView(row("Qo'l kuzatuvi (kamera)", "O'chirsangiz kamera umuman ishlamaydi", "svc_on", true) { c ->
+                      if (c) startSvcIfAllowed() else HandService.stop(this)
+                  })
+                  b.addView(row("GPU tezlatish", "Sekin ishlasa yoqib yoki o'chirib ko'ring", "gpu", true) { reloadSvc() })
+                  b.addView(row("Qo'l skeletini ko'rsatish", "Pastki o'ngdagi kichik oyna", "f_skel", true) { c -> overlay.showMini = c })
+                  b.addView(row("Boshqa ilovalarda boshqarish", "Ruxsatlar kerak (pastda)", "g_global", true) { })
+
+                  b.addView(sec("Funksiyalar"))
+                  b.addView(row("1) Havoda harf chizish", "3 barmoq bilan harf chizing: ilova ochiladi/filtrlanadi", "f_draw", true) { })
+                  b.addView(row("2) Ikki qo'l bilan zoom", "Ikki qo'lni ajratib/yaqinlashtirib", "f_zoom", true) { reloadSvc() })
+                  b.addView(row("3) Ovoz va yorqinlik", "Ochiq kaftni qiyshaytirish / siljitish", "f_volbright", true) { })
+                  b.addView(row("4) Qo'ng'iroqqa javob", "Kaft: javob, mushtlash: rad etish", "f_calls", true) { })
+                  b.addView(row("6) Mavzular", "Jarvis, Matrix, Cyberpunk", "f_themes", true) { rebuild() })
+                  if (Prefs.on("f_themes")) {
+                      val rowT = LinearLayout(this)
+                      rowT.orientation = LinearLayout.HORIZONTAL
+                      Themes.list.forEachIndexed { i, th ->
+                          val c = TextView(this)
+                          c.text = th.name
+                          c.setTextColor(th.main)
+                          c.textSize = 14f
+                          c.setPadding(dp(14), dp(10), dp(14), dp(10))
+                          c.isClickable = true
+                          val g = GradientDrawable()
+                          g.setColor(th.bg)
+                          g.cornerRadius = dp(12).toFloat()
+                          g.setStroke(dp(if (Prefs.int("theme", 0) == i) 3 else 1), th.main)
+                          c.background = g
+                          c.setOnClickListener { Prefs.setInt("theme", i); rebuild() }
+                          val lp = LinearLayout.LayoutParams(WRAP, WRAP)
+                          lp.rightMargin = dp(8)
+                          rowT.addView(c, lp)
+                      }
+                      val rlp = LinearLayout.LayoutParams(MATCH, WRAP)
+                      rlp.topMargin = dp(8)
+                      b.addView(rowT, rlp)
+                  }
+                  b.addView(row("7) Kalibrovka", "Kursor qamrovini qo'lingizga moslash", "f_calib", false) { })
+                  b.addView(button("🎯 Kalibrovka qilish") { startCalib() })
+                  b.addView(row("8) Maxfiylik belgisi", "Yuqorida yashil nuqta: kamera ishlayapti", "f_privacy", true) { rebuild() })
+
+                  b.addView(sec("Ruxsatlar"))
+                  b.addView(permBtn("Boshqa ilovalar ustida chizish", Settings.canDrawOverlays(this)) {
+                      startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + packageName)))
+                  })
+                  b.addView(permBtn("Maxsus imkoniyatlar: Hand Control ni yoqing", HandAccessibilityService.inst != null) {
+                      startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                  })
+                  b.addView(permBtn("Tizim yorqinligini o'zgartirish", Settings.System.canWrite(this)) {
+                      startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:" + packageName)))
+                  })
+                  b.addView(permBtn("Qo'ng'iroqqa javob berish ruxsati", has(Manifest.permission.READ_PHONE_STATE)) {
+                      phoneLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS))
+                  })
+                  b.addView(button("🏠 Asosiy ekran (launcher) qilish") {
+                      try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) { toast("Sozlamalarni ochib bo'lmadi") }
+                  })
+                  return makePanel("Sozlamalar", b)
+              }
+
+              // ---- kalibrovka
+              private fun startCalib() {
+                  val p = FrameLayout(this)
+                  p.setBackgroundColor((t.bg and 0x00FFFFFF) or (0xE6 shl 24))
+                  p.isClickable = true
+                  val tx = TextView(this)
+                  tx.setTextColor(t.light)
+                  tx.textSize = 16f
+                  tx.gravity = Gravity.CENTER
+                  tx.setPadding(dp(30), 0, dp(30), 0)
+                  p.addView(tx, FrameLayout.LayoutParams(MATCH, WRAP, Gravity.CENTER))
+                  val target = View(this)
+                  val g = GradientDrawable()
+                  g.shape = GradientDrawable.OVAL
+                  g.setStroke(dp(3), t.main)
+                  target.background = g
+                  val tlp = FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START)
+                  tlp.setMargins(dp(24), dp(40), 0, 0)
+                  p.addView(target, tlp)
+                  val cancel = iconBtn("Bekor qilish") { closePanel() }
+                  p.addView(cancel, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
+                  showPanel(p)
+                  calibText = tx
+                  calibTarget = target
+                  calibStep = 1
+                  updateCalibUi()
+              }
+
+              private fun updateCalibUi() {
+                  val tx = calibText ?: return
+                  val tg = calibTarget ?: return
+                  val lp = tg.layoutParams as FrameLayout.LayoutParams
+                  if (calibStep == 1) {
+                      tx.text = "1/2: Ko'rsatkich barmog'ingizni telefonning YUQORI-CHAP burchagiga yetadigan holatga olib boring va chimdib bosing."
+                      lp.gravity = Gravity.TOP or Gravity.START
+                      lp.setMargins(dp(24), dp(40), 0, 0)
+                  } else {
+                      tx.text = "2/2: Endi PASTKI-O'NG burchakka yetadigan holatga olib boring va chimdib bosing."
+                      lp.gravity = Gravity.BOTTOM or Gravity.END
+                      lp.setMargins(0, 0, dp(24), dp(70))
+                  }
+                  tg.layoutParams = lp
+              }
+
+              private fun calibCapture(rx: Float, ry: Float) {
+                  if (calibStep == 1) {
+                      calibP1x = rx
+                      calibP1y = ry
+                      calibStep = 2
+                      updateCalibUi()
+                  } else if (calibStep == 2) {
+                      val x0 = min(calibP1x, rx)
+                      val x1 = max(calibP1x, rx)
+                      val y0 = min(calibP1y, ry)
+                      val y1 = max(calibP1y, ry)
+                      if (x1 - x0 < 0.12f || y1 - y0 < 0.12f) {
+                          toast("Ikki nuqta juda yaqin. Qaytadan urinib ko'ring.")
+                          calibStep = 1
+                          updateCalibUi()
+                          return
+                      }
+                      Prefs.setFloat("cal_x0", x0)
+                      Prefs.setFloat("cal_x1", x1)
+                      Prefs.setFloat("cal_y0", y0)
+                      Prefs.setFloat("cal_y1", y1)
+                      Prefs.set("f_calib", true)
+                      closePanel()
+                      toast("Kalibrovka saqlandi ✅")
+                  }
+              }
+
+              // ------------------------------------------------------------------ qo'l hodisalari
+              private fun sx(fx: Float): Int {
+                  val l = IntArray(2)
+                  overlay.getLocationOnScreen(l)
+                  return l[0] + (fx * overlay.width).toInt()
+              }
+
+              private fun sy(fy: Float): Int {
+                  val l = IntArray(2)
+                  overlay.getLocationOnScreen(l)
+                  return l[1] + (fy * overlay.height).toInt()
+              }
+
+              private fun inside(v: View, x: Int, y: Int): Boolean {
+                  val l = IntArray(2)
+                  v.getLocationOnScreen(l)
+                  return x >= l[0] && x <= l[0] + v.width && y >= l[1] && y <= l[1] + v.height
+              }
+
+              private fun clickAt(v: View, x: Int, y: Int): Boolean {
+                  if (v.visibility != View.VISIBLE || !inside(v, x, y)) return false
+                  if (v is ViewGroup) {
+                      for (i in v.childCount - 1 downTo 0) {
+                          if (clickAt(v.getChildAt(i), x, y)) return true
+                      }
+                  }
+                  if (v.isClickable) { v.performClick(); return true }
+                  return false
+              }
+
+              private fun findScroll(v: View, x: Int, y: Int): View? {
+                  if (v.visibility != View.VISIBLE || !inside(v, x, y)) return null
+                  if (v is ViewGroup) {
+                      for (i in v.childCount - 1 downTo 0) {
+                          val r = findScroll(v.getChildAt(i), x, y)
+                          if (r != null) return r
+                      }
+                  }
+                  return if (v is RecyclerView || v is ScrollView) v else null
+              }
+
+              private fun scrollView(v: View, dy: Float) {
+                  if (v is RecyclerView) v.scrollBy(0, dy.toInt())
+                  else if (v is ScrollView) v.scrollBy(0, dy.toInt())
+              }
+
+              private fun handBack(): Boolean {
+                  if (calibStep > 0 || panel != null) { closePanel(); return true }
+                  if (filterCh != null) { clearFilter(); return true }
+                  return false
+              }
+
+              private fun windowBrightness(step: Int) {
+                  val lp = window.attributes
+                  val cur = if (lp.screenBrightness < 0f) 0.5f else lp.screenBrightness
+                  lp.screenBrightness = (cur + step * 0.1f).coerceIn(0.05f, 1f)
+                  window.attributes = lp
+                  toast("Yorqinlik: " + (lp.screenBrightness * 100).toInt() + "%")
+              }
+
+              private fun onLetter(ch: Char) {
+                  if (!Prefs.on("f_draw")) return
+                  val m = allApps.filter { AppList.firstLetter(it.label) == ch }
+                  if (m.isEmpty()) { toast(ch + " harfi bilan boshlanadigan ilova yo'q"); return }
+                  if (m.size == 1) { AppList.launch(this, m[0].pkg); return }
+                  closePanel()
+                  filterCh = ch
+                  applyFilter()
+                  rv.scrollToPosition(0)
+              }
+
+              private fun onHand(ev: HandEvent) {
+                  when (ev) {
+                      is HandEvent.Frame -> {
+                          overlay.setFrame(ev.hands, ev.trail)
+                          status.text = ev.posture + " · " + ev.fps + " fps"
+                          postureLabel?.text = "Hozir: " + ev.posture
+                      }
+                      is HandEvent.Cursor -> overlay.setCursor(ev.x, ev.y, ev.visible)
+                      is HandEvent.PinchDown -> {
+                          overlay.setPinch(true)
+                          scrollTarget = findScroll(panel ?: root, sx(ev.x), sy(ev.y))
+                      }
+                      is HandEvent.PinchMove -> {
+                          val s = scrollTarget
+                          if (s != null) scrollView(s, -ev.dy * overlay.height * 1.5f)
+                      }
+                      is HandEvent.PinchUp -> {
+                          overlay.setPinch(false)
+                          scrollTarget = null
+                          if (ev.tap) {
+                              if (calibStep > 0) calibCapture(ev.rx, ev.ry)
+                              else clickAt(panel ?: root, sx(ev.sx), sy(ev.sy))
+                          }
+                      }
+                      is HandEvent.Back -> handBack()
+                      is HandEvent.Home -> { closePanel(); clearFilter(); rv.scrollToPosition(0) }
+                      is HandEvent.Zoom -> {
+                          spans = (if (ev.factor > 1f) spans - 1 else spans + 1).coerceIn(3, 6)
+                          (rv.layoutManager as GridLayoutManager).spanCount = spans
+                      }
+                      is HandEvent.Bright -> windowBrightness(ev.step)
+                      is HandEvent.Letter -> onLetter(ev.ch)
+                      else -> {}
+                  }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/Prefs.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.content.Context
+          import android.content.SharedPreferences
+
+          object Prefs {
+              private var sp: SharedPreferences? = null
+              fun init(c: Context) { if (sp == null) sp = c.applicationContext.getSharedPreferences("hc", Context.MODE_PRIVATE) }
+              fun on(k: String, d: Boolean = true): Boolean = sp?.getBoolean(k, d) ?: d
+              fun set(k: String, v: Boolean) { sp?.edit()?.putBoolean(k, v)?.apply() }
+              fun int(k: String, d: Int = 0): Int = sp?.getInt(k, d) ?: d
+              fun setInt(k: String, v: Int) { sp?.edit()?.putInt(k, v)?.apply() }
+              fun float(k: String, d: Float): Float = sp?.getFloat(k, d) ?: d
+              fun setFloat(k: String, v: Float) { sp?.edit()?.putFloat(k, v)?.apply() }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/SystemActions.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.content.Context
+          import android.media.AudioManager
+          import android.provider.Settings
+
+          object SystemActions {
+              fun volume(ctx: Context, step: Int) {
+                  try {
+                      val am = ctx.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+                      am.adjustStreamVolume(
+                          AudioManager.STREAM_MUSIC,
+                          if (step > 0) AudioManager.ADJUST_RAISE else AudioManager.ADJUST_LOWER,
+                          AudioManager.FLAG_SHOW_UI
+                      )
+                  } catch (e: Exception) { }
+              }
+
+              // true: tizim yorqinligi o'zgardi; false: ruxsat yo'q (ilova ichida oyna yorqinligi ishlatiladi)
+              fun brightness(ctx: Context, step: Int): Boolean {
+                  if (!Settings.System.canWrite(ctx)) return false
+                  return try {
+                      val cr = ctx.contentResolver
+                      Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS_MODE, Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL)
+                      val cur = Settings.System.getInt(cr, Settings.System.SCREEN_BRIGHTNESS, 128)
+                      Settings.System.putInt(cr, Settings.System.SCREEN_BRIGHTNESS, (cur + step * 25).coerceIn(5, 255))
+                      true
+                  } catch (e: Exception) { false }
+              }
+          }
+          EOF
+
+          cat > app/src/main/java/com/shoxrux/handcontrol/Themes.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          data class Theme(val name: String, val bg: Int, val main: Int, val light: Int)
+
+          object Themes {
+              val list = listOf(
+                  Theme("Jarvis", 0xFF07121F.toInt(), 0xFF22D3EE.toInt(), 0xFFA5F3FC.toInt()),
+                  Theme("Matrix", 0xFF020A04.toInt(), 0xFF22C55E.toInt(), 0xFFBBF7D0.toInt()),
+                  Theme("Cyberpunk", 0xFF12061F.toInt(), 0xFFE879F9.toInt(), 0xFFFBCFE8.toInt())
+              )
+              fun current(): Theme =
+                  if (Prefs.on("f_themes")) list[Prefs.int("theme", 0).coerceIn(0, list.size - 1)] else list[0]
+          }
+          EOF
+
+          cat > app/src/main/res/drawable/ic_launcher_background.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:fillColor="#07121F" android:pathData="M0,0h108v108h-108z" />
+          </vector>
+          EOF
+
+          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+              <path android:strokeColor="#22D3EE" android:strokeWidth="0.7" android:strokeAlpha="0.45" android:fillColor="#00000000" android:pathData="M21,54 a33,33 0 1,0 66,0 a33,33 0 1,0 -66,0" />
+              <path android:strokeColor="#22D3EE" android:strokeWidth="0.5" android:strokeAlpha="0.35" android:fillColor="#00000000" android:pathData="M29,54 a25,25 0 1,0 50,0 a25,25 0 1,0 -50,0" />
+              <path android:pathData="M54.5,78.8 L43.2,70.7 L45.9,58.3" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M45.9,58.3 L53.5,56.2 L61.0,57.8 L67.5,62.6 L54.5,78.8" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M43.2,70.7 L36.7,64.8 L32.4,58.3 L29.7,52.4" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M45.9,58.3 L43.7,47.5 L42.7,40.5 L42.1,34.0" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M53.5,56.2 L53.5,44.3 L53.5,36.2 L53.5,29.2" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M61.0,57.8 L63.2,47.0 L64.3,40.0 L64.8,34.0" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:pathData="M67.5,62.6 L71.3,54.0 L73.4,48.6 L75.1,43.7" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+              <path android:fillColor="#22D3EE" android:pathData="M53.4,78.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M42.1,70.7 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M35.6,64.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M31.299999999999997,58.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M44.8,58.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M52.4,56.2 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M59.9,57.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M66.4,62.6 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M42.6,47.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M41.6,40.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M52.4,44.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M52.4,36.2 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M62.1,47.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M63.199999999999996,40.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M70.2,54.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#22D3EE" android:pathData="M72.30000000000001,48.6 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M27.8,52.4 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M40.2,34.0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M51.6,29.2 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M62.9,34.0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:fillColor="#A5F3FC" android:pathData="M73.19999999999999,43.7 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
+              <path android:strokeColor="#A5F3FC" android:strokeWidth="0.6" android:fillColor="#00000000" android:pathData="M37.5,34.0 a4.6,4.6 0 1,0 9.2,0 a4.6,4.6 0 1,0 -9.2,0" />
+          </vector>
+          EOF
+
+          cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/ic_launcher_background" />
+              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+          </adaptive-icon>
+          EOF
+
+          cat > app/src/main/res/values/colors.xml <<'EOF'
+          <resources>
+              <color name="bg_dark">#07121F</color>
+              <color name="hologram_cyan">#22D3EE</color>
+              <color name="hologram_cyan_light">#A5F3FC</color>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/strings.xml <<'EOF'
+          <resources>
+              <string name="app_name">Hand Control</string>
+              <string name="a11y_desc">Hand Control qo\'l harakatlari bilan boshqa ilovalarda bosish, sudrash va orqaga qaytishni bajaradi.</string>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/values/themes.xml <<'EOF'
+          <resources>
+              <style name="Theme.HandControl" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+                  <item name="android:windowBackground">@color/bg_dark</item>
+                  <item name="colorPrimary">@color/hologram_cyan</item>
+                  <item name="android:statusBarColor">@color/bg_dark</item>
+                  <item name="android:navigationBarColor">@color/bg_dark</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > app/src/main/res/xml/accessibility_config.xml <<'EOF'
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+              android:accessibilityEventTypes="typeWindowStateChanged"
+              android:accessibilityFeedbackType="feedbackGeneric"
+              android:canPerformGestures="true"
+              android:description="@string/a11y_desc"
+              android:notificationTimeout="100" />
+          EOF
+
+          curl -L -o app/src/main/assets/hand_landmarker.task \
+            https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task
+
+      - name: APK yig'ish (debug)
+        run: gradle assembleDebug --stacktrace
+      - name: APK yig'ish (release, kod chalkashtirilgan)
+        continue-on-error: true
+        run: gradle assembleRelease --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HandControl-apk
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            app/build/outputs/apk/release/app-release.apk
