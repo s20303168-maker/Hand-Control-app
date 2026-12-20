@@ -20,7 +20,7 @@ jobs:
           key: hc-debug-keystore-v1
       - name: Loyiha yaratish
         run: |
-          mkdir -p app/src/main/java/com/shoxrux/handcontrol app/src/main/res/values app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26 app/src/main/res/xml app/src/main/assets
+          mkdir -p app/src/main/java/com/shoxrux/handcontrol app/src/main/res/values app/src/main/res/drawable app/src/main/res/mipmap-anydpi-v26 app/src/main/res/xml app/src/main/assets app/src/main/res/drawable-nodpi app/src/main/res/mipmap-xxxhdpi
 
           cat > settings.gradle <<'EOF'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -47,13 +47,12 @@ jobs:
                   applicationId 'com.shoxrux.handcontrol'
                   minSdk 24
                   targetSdk 34
-                  versionCode 2
-                  versionName '0.2-all'
+                  versionCode 3
+                  versionName '0.3'
               }
               buildTypes {
                   release {
                       minifyEnabled true
-                      shrinkResources true
                       proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
                       signingConfig signingConfigs.debug
                   }
@@ -78,6 +77,11 @@ jobs:
 
           cat > app/proguard-rules.pro <<'EOF'
           # Hand Control -- muallif: Shoxrux
+          # Faqat NOMLAR chalkashtiriladi. Kod qisqartirilmaydi va optimallashtirilmaydi (kutubxonalar buzilmasligi uchun).
+          -dontshrink
+          -dontoptimize
+          -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
+          -keepclasseswithmembernames class * { native <methods>; }
           -keep class com.google.mediapipe.** { *; }
           -dontwarn com.google.mediapipe.**
           -keep class com.google.protobuf.** { *; }
@@ -86,8 +90,7 @@ jobs:
           -dontwarn com.google.auto.value.**
           -keep class androidx.camera.** { *; }
           -dontwarn androidx.camera.**
-          -optimizationpasses 5
-          -allowaccessmodification
+          -keep class androidx.lifecycle.** { *; }
           -repackageclasses ''
           EOF
 
@@ -188,6 +191,151 @@ jobs:
           }
           EOF
 
+          cat > app/src/main/java/com/shoxrux/handcontrol/DemoView.kt <<'EOF'
+          package com.shoxrux.handcontrol
+
+          import android.animation.ValueAnimator
+          import android.content.Context
+          import android.graphics.Canvas
+          import android.graphics.Color
+          import android.graphics.Paint
+          import android.graphics.RectF
+          import android.view.View
+          import kotlin.math.min
+
+          // Topshiriq uchun oddiy animatsiyali chizma: qo'l holatini ko'rsatadi
+          class DemoView(context: Context) : View(context) {
+              var demo = 0
+                  set(v) { field = v; invalidate() }
+              var colMain = Color.CYAN
+              var colLight = Color.WHITE
+
+              private var t = 0f
+              private val dens = resources.displayMetrics.density
+              private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+              private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+              private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
+                  duration = 1500
+                  repeatCount = ValueAnimator.INFINITE
+                  repeatMode = ValueAnimator.REVERSE
+                  addUpdateListener { t = it.animatedValue as Float; invalidate() }
+              }
+
+              override fun onAttachedToWindow() { super.onAttachedToWindow(); anim.start() }
+              override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
+
+              private fun a(col: Int, alpha: Int): Int = (col and 0x00FFFFFF) or (alpha shl 24)
+              private fun lerp(x: Float, y: Float, k: Float): Float = x + (y - x) * k
+
+              override fun onDraw(c: Canvas) {
+                  val w = width.toFloat()
+                  val h = height.toFloat()
+                  val u = min(w, h) / 11f
+                  val e = t * t * (3f - 2f * t)
+
+                  // holat parametrlari: bosh, ko'rsatkich, o'rta, nomsiz, jimjiloq barmoq ochiqligi (0..1)
+                  var ext = floatArrayOf(1f, 1f, 1f, 1f, 1f)
+                  var pinch = 0f
+                  var tilt = 0f
+                  var shiftX = 0f
+                  var shiftY = 0f
+                  when (demo) {
+                      1 -> { ext = floatArrayOf(0.2f, 1f, 0f, 0f, 0f); shiftX = (e - 0.5f) * 4f * u }
+                      2 -> { ext = floatArrayOf(1f, 1f, 0.1f, 0.1f, 0.1f); pinch = e }
+                      3 -> { ext = floatArrayOf(1f, 1f, 0.1f, 0.1f, 0.1f); pinch = 1f; shiftY = e * 2.2f * u }
+                      4 -> { val k = 1f - e; ext = floatArrayOf(k, k, k, k, k) }
+                      5 -> { ext = floatArrayOf(0.1f, 1f, 1f, 0f, 0f) }
+                      6 -> { tilt = (e - 0.5f) * 44f }
+                      else -> {}
+                  }
+
+                  c.save()
+                  c.translate(w / 2f + shiftX, h * 0.70f + shiftY)
+                  c.rotate(tilt)
+
+                  // kaft
+                  val palm = RectF(-2.3f * u, -2.2f * u, 2.3f * u, 1.7f * u)
+                  fill.color = a(colMain, 40)
+                  c.drawRoundRect(palm, u, u, fill)
+                  line.color = a(colMain, 220)
+                  line.strokeWidth = 0.18f * u
+                  c.drawRoundRect(palm, u, u, line)
+
+                  // to'rt barmoq
+                  val bx = floatArrayOf(-1.55f * u, -0.52f * u, 0.52f * u, 1.55f * u)
+                  val tips = ArrayList<FloatArray>()
+                  for (i in 0 until 4) {
+                      val len = 3.6f * u * (0.3f + 0.7f * ext[i + 1])
+                      val x = bx[i]
+                      line.color = a(colMain, 230)
+                      line.strokeWidth = 0.85f * u
+                      c.drawLine(x, -2.2f * u, x, -2.2f * u - len, line)
+                      fill.color = colLight
+                      c.drawCircle(x, -2.2f * u - len, 0.42f * u, fill)
+                      tips.add(floatArrayOf(x, -2.2f * u - len))
+                  }
+
+                  // bosh barmoq
+                  val bxT = -2.3f * u
+                  val byT = 0.4f * u
+                  val outX = -4.5f * u
+                  val outY = -1.6f * u
+                  val foldX = -1.0f * u
+                  val foldY = -0.3f * u
+                  var tx = lerp(foldX, outX, ext[0])
+                  var ty = lerp(foldY, outY, ext[0])
+                  if (pinch > 0f) {
+                      tx = lerp(tx, tips[0][0] - 0.2f * u, pinch)
+                      ty = lerp(ty, tips[0][1] + 0.2f * u, pinch)
+                  }
+                  line.color = a(colMain, 230)
+                  line.strokeWidth = 0.95f * u
+                  c.drawLine(bxT, byT, tx, ty, line)
+                  fill.color = colLight
+                  c.drawCircle(tx, ty, 0.46f * u, fill)
+
+                  // belgilar
+                  if (demo == 1) {
+                      line.color = colLight
+                      line.strokeWidth = 0.14f * u
+                      c.drawCircle(tips[0][0], tips[0][1], 1.1f * u, line)
+                  }
+                  if (demo == 2 || demo == 3) {
+                      if (pinch > 0.85f) {
+                          line.color = a(colLight, 200)
+                          line.strokeWidth = 0.14f * u
+                          c.drawCircle(tips[0][0] - 0.2f * u, tips[0][1] + 0.2f * u, (0.9f + (pinch - 0.85f) * 6f) * u, line)
+                      }
+                  }
+                  c.restore()
+
+                  // qo'shimcha chizmalar
+                  if (demo == 0) {
+                      line.color = a(colLight, (200 * (1f - e)).toInt())
+                      line.strokeWidth = 0.14f * u
+                      c.drawCircle(w / 2f, h * 0.55f, (2.5f + e * 3.5f) * u, line)
+                  }
+                  if (demo == 3) {
+                      line.color = a(colLight, 220)
+                      line.strokeWidth = 0.18f * u
+                      val ax = w / 2f + 4.8f * u
+                      c.drawLine(ax, h * 0.30f, ax, h * 0.62f, line)
+                      c.drawLine(ax, h * 0.62f, ax - 0.6f * u, h * 0.62f - 0.8f * u, line)
+                      c.drawLine(ax, h * 0.62f, ax + 0.6f * u, h * 0.62f - 0.8f * u, line)
+                  }
+                  if (demo == 6) {
+                      val bxs = w / 2f + 4.6f * u
+                      val level = 0.5f + tilt / 44f
+                      for (i in 0 until 4) {
+                          val bh = (1.0f + i * 0.8f) * u
+                          fill.color = if (i / 4f <= level) a(colLight, 230) else a(colMain, 70)
+                          c.drawRoundRect(RectF(bxs + i * 0.9f * u, h * 0.62f - bh, bxs + i * 0.9f * u + 0.6f * u, h * 0.62f), 0.2f * u, 0.2f * u, fill)
+                      }
+                  }
+              }
+          }
+          EOF
+
           cat > app/src/main/java/com/shoxrux/handcontrol/HandAccessibilityService.kt <<'EOF'
           package com.shoxrux.handcontrol
 
@@ -256,19 +404,21 @@ jobs:
           import kotlin.math.PI
           import kotlin.math.atan2
           import kotlin.math.hypot
+          import kotlin.math.max
           import kotlin.math.sqrt
 
           class HandEngine(private val emit: (HandEvent) -> Unit) {
               var aspect = 0.75f
 
-              private enum class P(val label: String) {
-                  NONE("Qo'l"),
-                  POINT("☝️ Ko'rsatkich"),
-                  PINCH("🤏 Chimdish"),
-                  FIST("✊ Mushtlash"),
-                  PEACE("✌️ Ikki barmoq"),
-                  THREE("🤟 Uch barmoq"),
-                  PALM("🖐 Ochiq kaft")
+              private enum class P(val label: String, val code: Int) {
+                  NONE("Qo'l", 0),
+                  POINT("Ko'rsatkich barmoq", 1),
+                  PINCH("Tegizish", 2),
+                  FIST("Mushtlash", 3),
+                  PEACE("Ikki barmoq", 4),
+                  THREE("Uch barmoq", 5),
+                  PALM("Ochiq kaft", 6),
+                  ZOOM("Zoom (L shakl)", 7)
               }
 
               private var cx = 0.5f
@@ -286,6 +436,7 @@ jobs:
               private var pT0 = 0L
               private var pLastX = 0f
               private var pLastY = 0f
+              private var blockPinchUntil = 0L
 
               private var cand = P.NONE
               private var candSince = 0L
@@ -297,36 +448,29 @@ jobs:
               private var baseAng = 0f
               private var baseY = 0f
 
+              private var zoomMode = false
+              private var zoomBase = 0.3f
+
               private val path = ArrayList<Pair<Float, Float>>()
               private val trail = ArrayList<Float>()
 
-              private var prevD = 0f
-              private var zoomAcc = 1f
-              private var label = "Qo'l yo'q"
+              private var label = "Qo'l ko'rinmayapti"
+              private var meter = 0f
 
               fun process(hands: List<FloatArray>, now: Long, fps: Int) {
                   if (hands.isEmpty()) {
-                      if (now - lastSeen > 400) { onLost(now); label = "Qo'l yo'q" }
+                      if (now - lastSeen > 400) { onLost(now); label = "Qo'l ko'rinmayapti"; meter = 0f }
                       frame(hands, fps)
                       return
                   }
                   lastSeen = now
-                  if (hands.size >= 2 && Prefs.on("f_zoom")) {
-                      if (pinching) endPinch(now, false)
-                      label = "🙌 Ikki qo'l"
-                      zoom(hands[0], hands[1])
-                      frame(hands, fps)
-                      return
-                  }
-                  prevD = 0f
-                  zoomAcc = 1f
                   single(hands[0], now)
                   frame(hands, fps)
               }
 
               private fun frame(hands: List<FloatArray>, fps: Int) {
                   val tr = if (post == P.THREE && trail.size >= 4) trail.toFloatArray() else null
-                  emit(HandEvent.Frame(hands, fps, label, tr))
+                  emit(HandEvent.Frame(hands, fps, label, post.code, meter, tr))
               }
 
               private fun d(h: FloatArray, a: Int, b: Int): Float {
@@ -359,35 +503,44 @@ jobs:
                   val pr = if (size > 1e-4f) d(h, 4, 8) / size else 1f
                   val m5 = d(h, 5, 0)
                   val idxR = if (m5 > 1e-4f) d(h, 8, 0) / m5 else 1f
+                  meter = (1f - pr / 0.6f).coerceIn(0f, 1f)
 
                   val rx = 1f - h[16]
                   val ry = h[17]
 
-                  // kursor: ko'rsatkich uchi, chimdishga yaqinlashganda bosh barmoq tomon biroz siljiydi (barqarorlik uchun)
+                  // kursor: ko'rsatkich uchi; tegizishga yaqinlashganda bosh barmoq tomon biroz siljiydi (barqarorlik uchun)
                   val w = ((0.6f - pr) / 0.6f).coerceIn(0f, 0.5f)
                   val px = (1f - w) * rx + w * (1f - h[8])
                   val py = (1f - w) * ry + w * h[9]
                   val mx = mapAxis(px, "x")
                   val my = mapAxis(py, "y")
                   if (!haveCursor) { cx = mx; cy = my; haveCursor = true }
-                  else { cx += (mx - cx) * 0.5f; cy += (my - cy) * 0.5f }
+                  else { cx += (mx - cx) * 0.7f; cy += (my - cy) * 0.7f }
                   cursorVisible = true
                   emit(HandEvent.Cursor(cx, cy, true))
 
-                  // chimdish
+                  val eI = ext(h, 8, 5)
+                  val eM = ext(h, 12, 9)
+                  val eR = ext(h, 16, 13)
+                  val eP = ext(h, 20, 17)
+
+                  // zoom rejimidan chiqish
+                  if (zoomMode && (!eI || eM || eR || eP)) { zoomMode = false; blockPinchUntil = now + 600 }
+                  val zoomOn = Prefs.on("f_zoom")
+                  val lShape = zoomOn && eI && !eM && !eR && !eP && pr > 0.8f
+
+                  // tegizish (bosish)
+                  val pinchAllowed = !zoomMode && !lShape && post != P.ZOOM && now >= blockPinchUntil
                   if (!pinching) {
-                      if (pr < 0.28f && idxR > 1.1f) startPinch(now, rx, ry)
+                      if (pinchAllowed && pr < 0.28f && idxR > 1.1f) startPinch(now, rx, ry)
                   } else if (pr > 0.42f || idxR < 0.95f) {
                       endPinch(now, true)
                   }
                   if (pinching) movePinch()
 
-                  // holat (posture)
-                  val eI = ext(h, 8, 5)
-                  val eM = ext(h, 12, 9)
-                  val eR = ext(h, 16, 13)
-                  val eP = ext(h, 20, 17)
                   val raw = when {
+                      zoomMode -> P.ZOOM
+                      lShape -> P.ZOOM
                       pinching -> P.PINCH
                       !eI && !eM && !eR && !eP -> P.FIST
                       eI && !eM && !eR && !eP -> P.POINT
@@ -404,6 +557,7 @@ jobs:
                       fired = false
                       if (old == P.THREE) finishDraw()
                       if (old == P.PALM) ctrl = false
+                      if (old == P.ZOOM) { if (zoomMode) blockPinchUntil = now + 600; zoomMode = false }
                       if (post == P.THREE) { path.clear(); trail.clear() }
                   }
                   label = post.label
@@ -421,6 +575,14 @@ jobs:
                           } else if (ctrl) control(h)
                       }
                       P.THREE -> draw(rx, ry)
+                      P.ZOOM -> {
+                          if (!zoomMode) {
+                              if (held >= 600) { zoomMode = true; zoomBase = max(pr, 0.15f) }
+                          } else {
+                              val r = pr / zoomBase
+                              if (r > 1.25f || r < 0.8f) { emit(HandEvent.Zoom(r)); zoomBase = max(pr, 0.15f) }
+                          }
+                      }
                       else -> {}
                   }
               }
@@ -490,27 +652,16 @@ jobs:
                   trail.clear()
               }
 
-              private fun zoom(h0: FloatArray, h1: FloatArray) {
-                  val dx = (h0[18] - h1[18]) * aspect
-                  val dy = h0[19] - h1[19]
-                  val dist = sqrt(dx * dx + dy * dy)
-                  if (prevD > 0.01f) {
-                      zoomAcc *= (dist / prevD).coerceIn(0.7f, 1.4f)
-                      if (zoomAcc > 1.2f || zoomAcc < 0.83f) { emit(HandEvent.Zoom(zoomAcc)); zoomAcc = 1f }
-                  }
-                  prevD = dist
-              }
-
               private fun onLost(now: Long) {
                   if (pinching) endPinch(now, false)
                   if (post == P.THREE) finishDraw()
                   post = P.NONE
                   cand = P.NONE
                   ctrl = false
+                  zoomMode = false
                   fired = false
                   if (cursorVisible) { cursorVisible = false; emit(HandEvent.Cursor(cx, cy, false)) }
                   haveCursor = false
-                  prevD = 0f
               }
           }
           EOF
@@ -519,7 +670,14 @@ jobs:
           package com.shoxrux.handcontrol
 
           sealed class HandEvent {
-              class Frame(val hands: List<FloatArray>, val fps: Int, val posture: String, val trail: FloatArray?) : HandEvent()
+              class Frame(
+                  val hands: List<FloatArray>,
+                  val fps: Int,
+                  val posture: String,
+                  val code: Int,
+                  val meter: Float,
+                  val trail: FloatArray?
+              ) : HandEvent()
               class Cursor(val x: Float, val y: Float, val visible: Boolean) : HandEvent()
               class PinchDown(val x: Float, val y: Float) : HandEvent()
               class PinchMove(val x: Float, val y: Float, val dx: Float, val dy: Float) : HandEvent()
@@ -543,16 +701,21 @@ jobs:
           import android.graphics.Paint
           import android.graphics.RectF
           import android.view.View
+          import kotlin.math.abs
 
           class HandOverlayView(context: Context) : View(context) {
               var showMini = true
               var colMain = Color.CYAN
               var colLight = Color.WHITE
 
-              private var cx = 0.5f
-              private var cy = 0.5f
+              // ko'rsatilayotgan kursor (silliq) va maqsad (aniqlashdan kelgan)
+              private var dx = 0.5f
+              private var dy = 0.5f
+              private var tx = 0.5f
+              private var ty = 0.5f
               private var vis = false
               private var down = false
+              private var animating = false
               private var hand: FloatArray? = null
               private var trail: FloatArray? = null
               private val dens = resources.displayMetrics.density
@@ -571,9 +734,26 @@ jobs:
               private val pCur = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeWidth = 3f * dens }
               private val pTrail = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 5f * dens; strokeCap = Paint.Cap.ROUND }
 
+              private val step = object : Runnable {
+                  override fun run() {
+                      dx += (tx - dx) * 0.35f
+                      dy += (ty - dy) * 0.35f
+                      invalidate()
+                      if (vis && (abs(tx - dx) > 0.0008f || abs(ty - dy) > 0.0008f)) postOnAnimation(this)
+                      else animating = false
+                  }
+              }
+
               init { isClickable = false; isFocusable = false }
 
-              fun setCursor(x: Float, y: Float, v: Boolean) { cx = x; cy = y; vis = v; postInvalidate() }
+              fun setCursor(x: Float, y: Float, v: Boolean) {
+                  tx = x
+                  ty = y
+                  if (!vis && v) { dx = x; dy = y }
+                  vis = v
+                  if (!animating) { animating = true; postOnAnimation(step) }
+              }
+
               fun setPinch(d: Boolean) { down = d; postInvalidate() }
               fun setFrame(h: List<FloatArray>, t: FloatArray?) { hand = h.firstOrNull(); trail = t; postInvalidate() }
 
@@ -609,8 +789,8 @@ jobs:
                   }
 
                   if (vis) {
-                      val x = cx * w
-                      val y = cy * h
+                      val x = dx * w
+                      val y = dy * h
                       pCur.color = colLight
                       pCur.style = if (down) Paint.Style.FILL else Paint.Style.STROKE
                       c.drawCircle(x, y, (if (down) 11f else 20f) * dens, pCur)
@@ -676,8 +856,11 @@ jobs:
 
               private val handler = Handler(Looper.getMainLooper())
               private val executor = Executors.newSingleThreadExecutor()
-              private var tracker: HandTracker? = null
-              private var engine: HandEngine? = null
+              private val initExec = Executors.newSingleThreadExecutor()
+              @Volatile private var tracker: HandTracker? = null
+              @Volatile private var engine: HandEngine? = null
+              @Volatile private var building = false
+              private var wideBmp: Bitmap? = null
               private var provider: ProcessCameraProvider? = null
               @Volatile private var camOn = false
               @Volatile private var bgActive = false
@@ -727,9 +910,7 @@ jobs:
                       ACTION_STOP -> { stopSelf(); return START_NOT_STICKY }
                       ACTION_RELOAD -> {
                           try { startFg() } catch (e: Exception) { }
-                          tracker?.close()
-                          tracker = null
-                          engine = null
+                          dropTracker()
                           registerPhone()
                           ensureCamera()
                       }
@@ -749,9 +930,9 @@ jobs:
                   hideOverlay()
                   try { provider?.unbindAll() } catch (e: Exception) { }
                   camOn = false
-                  tracker?.close()
-                  tracker = null
+                  dropTracker()
                   executor.shutdown()
+                  initExec.shutdown()
                   try { phoneRx?.let { unregisterReceiver(it) } } catch (e: Exception) { }
               }
 
@@ -777,10 +958,29 @@ jobs:
               }
 
               // ---------- kamera ----------
+              // og'ir ish (model yuklash) asosiy oqimda emas, orqa oqimda bajariladi
               private fun ensureTracker() {
-                  if (tracker != null) return
-                  engine = HandEngine { ev -> route(ev) }
-                  tracker = HandTracker(this, if (Prefs.on("f_zoom")) 2 else 1, Prefs.on("gpu")) { hands -> onHands(hands) }
+                  if (tracker != null || building) return
+                  building = true
+                  initExec.execute {
+                      try {
+                          val eng = HandEngine { ev -> route(ev) }
+                          val t = HandTracker(this, 1, Prefs.on("gpu", false)) { hands -> onHands(hands) }
+                          engine = eng
+                          tracker = t
+                      } catch (e: Throwable) {
+                          Log.e("HandControl", "tracker: " + e.message)
+                      } finally {
+                          building = false
+                      }
+                  }
+              }
+
+              private fun dropTracker() {
+                  val old = tracker
+                  tracker = null
+                  engine = null
+                  if (old != null) initExec.execute { try { old.close() } catch (e: Throwable) { } }
               }
 
               private fun ensureCamera() {
@@ -818,14 +1018,19 @@ jobs:
                       val t = tracker ?: return
                       val plane = proxy.planes[0]
                       val rowPixels = plane.rowStride / plane.pixelStride
-                      val wide = Bitmap.createBitmap(rowPixels, proxy.height, Bitmap.Config.ARGB_8888)
+                      var wide = wideBmp
+                      if (wide == null || wide.width != rowPixels || wide.height != proxy.height) {
+                          wide?.recycle()
+                          wide = Bitmap.createBitmap(rowPixels, proxy.height, Bitmap.Config.ARGB_8888)
+                          wideBmp = wide
+                      }
                       wide.copyPixelsFromBuffer(plane.buffer)
                       val m = Matrix()
                       m.postRotate(proxy.imageInfo.rotationDegrees.toFloat())
                       val s = 320f / max(proxy.width, proxy.height).toFloat()
                       if (s < 1f) m.postScale(s, s)
-                      val bmp = Bitmap.createBitmap(wide, 0, 0, proxy.width, proxy.height, m, false)
-                      if (bmp !== wide) wide.recycle()
+                      var bmp = Bitmap.createBitmap(wide, 0, 0, proxy.width, proxy.height, m, false)
+                      if (bmp === wide) bmp = wide.copy(Bitmap.Config.ARGB_8888, false)
                       engine?.aspect = bmp.width.toFloat() / bmp.height.toFloat()
                       t.detectAsync(bmp, SystemClock.uptimeMillis())
                   } catch (e: Exception) {
@@ -886,8 +1091,10 @@ jobs:
 
               private fun launchLetter(ch: Char) {
                   if (!Prefs.on("f_draw")) return
-                  val app = AppList.load(this).firstOrNull { AppList.firstLetter(it.label) == ch } ?: return
-                  AppList.launch(this, app.pkg)
+                  initExec.execute {
+                      val app = AppList.load(this).firstOrNull { AppList.firstLetter(it.label) == ch }
+                      if (app != null) handler.post { AppList.launch(this, app.pkg) }
+                  }
               }
 
               // ---------- overlay (boshqa ilovalar ustida kursor) ----------
@@ -1204,6 +1411,7 @@ jobs:
           import android.Manifest
           import android.content.Intent
           import android.content.pm.PackageManager
+          import android.content.res.ColorStateList
           import android.graphics.Typeface
           import android.graphics.drawable.ColorDrawable
           import android.graphics.drawable.Drawable
@@ -1211,6 +1419,7 @@ jobs:
           import android.net.Uri
           import android.os.Build
           import android.os.Bundle
+          import android.os.SystemClock
           import android.provider.Settings
           import android.text.TextUtils
           import android.view.Gravity
@@ -1220,6 +1429,7 @@ jobs:
           import android.widget.FrameLayout
           import android.widget.ImageView
           import android.widget.LinearLayout
+          import android.widget.ProgressBar
           import android.widget.ScrollView
           import android.widget.TextView
           import android.widget.Toast
@@ -1230,10 +1440,13 @@ jobs:
           import androidx.core.content.ContextCompat
           import androidx.recyclerview.widget.GridLayoutManager
           import androidx.recyclerview.widget.RecyclerView
+          import kotlin.math.hypot
           import kotlin.math.max
           import kotlin.math.min
 
           class AppVH(val box: LinearLayout, val img: ImageView, val txt: TextView) : RecyclerView.ViewHolder(box)
+
+          private class Step(val title: String, val desc: String, val demo: Int)
 
           class MainActivity : AppCompatActivity() {
 
@@ -1248,6 +1461,7 @@ jobs:
               private lateinit var chip: TextView
               private val adapter = AppAdapter()
               private var allApps: List<AppItem> = emptyList()
+              private var loadingApps = false
               private var filterCh: Char? = null
               private var panel: FrameLayout? = null
               private var settingsOpen = false
@@ -1259,6 +1473,29 @@ jobs:
               private var calibText: TextView? = null
               private var calibTarget: View? = null
               private var postureLabel: TextView? = null
+
+              // o'rgatish (faqat birinchi kirishda)
+              private var onbStep = 0
+              private var onbDone = false
+              private var onbHold = 0L
+              private var onbAcc = 0f
+              private var onbStepTv: TextView? = null
+              private var onbTitle: TextView? = null
+              private var onbDesc: TextView? = null
+              private var onbState: TextView? = null
+              private var onbNext: TextView? = null
+              private var onbMeter: ProgressBar? = null
+              private var onbTarget: View? = null
+              private var onbDemo: DemoView? = null
+              private val steps = listOf(
+                  Step("Qo'lingizni kameraga ko'rsating", "Telefonni oldingizga qo'ying va bir qo'lingizni old kamera oldida, barmoqlarni ochib ushlab turing.", 0),
+                  Step("Kursorni belgiga olib boring", "Ko'rsatkich barmoq uchini siljitib, kursorni o'ngdagi halqa ichiga kiriting va bir soniya ushlab turing.", 1),
+                  Step("Tegizish", "Bosh barmoq va ko'rsatkich barmoq uchini bir-biriga tegizing, xuddi mayda narsani ushlagandek. Bu bosish degani.", 2),
+                  Step("Tegizib suring", "Barmoqlarni tegizgan holda qo'lingizni pastga siljiting. Ro'yxat shunday suriladi.", 3),
+                  Step("Mushtlang", "Barcha barmoqlarni yuming va yarim soniya ushlab turing. Bu orqaga qaytish degani.", 4),
+                  Step("Ikki barmoq", "Ko'rsatkich va o'rta barmoqni oching, qolganlarini yuming va yarim soniya ushlab turing. Bu bosh ekranga qaytish degani.", 5),
+                  Step("Ochiq kaft", "Barcha barmoqlarni oching, kaftni kameraga qarating va bir soniya ushlab turing. Keyin kaftni o'ngga yoki chapga qiyshaytirsangiz ovoz o'zgaradi.", 6)
+              )
 
               private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
                   startSvcIfAllowed()
@@ -1274,31 +1511,25 @@ jobs:
                   super.onCreate(savedInstanceState)
                   Prefs.init(this)
                   window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                  allApps = AppList.load(this)
                   buildUi()
                   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                       override fun handleOnBackPressed() { if (!handBack()) moveTaskToBack(true) }
                   })
                   askPerms()
-                  if (!Prefs.on("tut_seen", false)) {
-                      Prefs.set("tut_seen", true)
-                      showPanel(buildTutorial())
-                  }
+                  loadApps()
+                  if (!Prefs.on("onb_done", false)) startOnboarding()
               }
 
               override fun onNewIntent(intent: Intent) {
                   super.onNewIntent(intent)
-                  closePanel()
-                  clearFilter()
-                  rv.scrollToPosition(0)
+                  if (onbStep == 0) { closePanel(); clearFilter(); rv.scrollToPosition(0) }
               }
 
               override fun onResume() {
                   super.onResume()
                   HandBus.fg = { ev -> onHand(ev) }
                   startSvcIfAllowed()
-                  allApps = AppList.load(this)
-                  applyFilter()
+                  loadApps()
                   if (settingsOpen) openSettings()
               }
 
@@ -1324,6 +1555,21 @@ jobs:
                   if (has(Manifest.permission.CAMERA) && Prefs.on("svc_on")) HandService.reload(this)
               }
 
+              // ilovalar ro'yxati orqa oqimda yuklanadi (ekranni qotirmaslik uchun)
+              private fun loadApps() {
+                  if (loadingApps) return
+                  loadingApps = true
+                  val ctx = applicationContext
+                  Thread {
+                      val l = try { AppList.load(ctx) } catch (e: Exception) { emptyList() }
+                      runOnUiThread {
+                          allApps = l
+                          loadingApps = false
+                          applyFilter()
+                      }
+                  }.start()
+              }
+
               // ------------------------------------------------------------------ yordamchilar
               private fun dp(v: Int): Int = (v * resources.displayMetrics.density).toInt()
 
@@ -1335,12 +1581,12 @@ jobs:
                   return g
               }
 
-              private fun iconBtn(txt: String, action: () -> Unit): TextView {
+              private fun textBtn(label: String, action: () -> Unit): TextView {
                   val b = TextView(this)
-                  b.text = txt
-                  b.textSize = 20f
+                  b.text = label
+                  b.textSize = 13f
                   b.setTextColor(t.main)
-                  b.setPadding(dp(12), dp(6), dp(12), dp(6))
+                  b.setPadding(dp(8), dp(8), dp(8), dp(8))
                   b.isClickable = true
                   b.setOnClickListener { action() }
                   return b
@@ -1376,6 +1622,11 @@ jobs:
 
               private fun toast(s: String) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show() }
 
+              private fun openUrl(url: String) {
+                  try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                  catch (e: Exception) { toast("Telegram yoki brauzer topilmadi") }
+              }
+
               // ------------------------------------------------------------------ asosiy ekran
               private fun buildUi() {
                   t = Themes.current()
@@ -1383,6 +1634,7 @@ jobs:
                   settingsOpen = false
                   postureLabel = null
                   calibStep = 0
+                  onbStep = 0
 
                   root = FrameLayout(this)
                   root.setBackgroundColor(t.bg)
@@ -1393,32 +1645,38 @@ jobs:
                   val bar = LinearLayout(this)
                   bar.orientation = LinearLayout.HORIZONTAL
                   bar.gravity = Gravity.CENTER_VERTICAL
-                  bar.setPadding(dp(16), dp(14), dp(8), dp(6))
+                  bar.setPadding(dp(16), dp(12), dp(6), dp(2))
                   val title = TextView(this)
                   title.text = "HAND CONTROL"
                   title.setTextColor(t.main)
-                  title.textSize = 17f
+                  title.textSize = 15f
                   title.typeface = Typeface.DEFAULT_BOLD
-                  title.letterSpacing = 0.12f
+                  title.letterSpacing = 0.1f
                   bar.addView(title, LinearLayout.LayoutParams(0, WRAP, 1f))
+                  bar.addView(textBtn("Qo'llanma") { showPanel(buildGuide()) })
+                  bar.addView(textBtn("Sozlamalar") { openSettings() })
+                  bar.addView(textBtn("Haqida") { showPanel(buildAbout()) })
+                  col.addView(bar)
+
+                  val sub = LinearLayout(this)
+                  sub.orientation = LinearLayout.HORIZONTAL
+                  sub.gravity = Gravity.CENTER_VERTICAL
+                  sub.setPadding(dp(16), dp(0), dp(16), dp(4))
                   if (Prefs.on("f_privacy")) {
                       val dot = View(this)
                       val g = GradientDrawable()
                       g.shape = GradientDrawable.OVAL
                       g.setColor(0xFF22C55E.toInt())
                       dot.background = g
-                      bar.addView(dot, LinearLayout.LayoutParams(dp(9), dp(9)))
+                      sub.addView(dot, LinearLayout.LayoutParams(dp(9), dp(9)))
                       val lbl = TextView(this)
-                      lbl.text = " kamera"
+                      lbl.text = "  Kamera faol"
                       lbl.setTextColor(t.light)
                       lbl.textSize = 11f
-                      bar.addView(lbl)
+                      sub.addView(lbl)
                   }
-                  bar.addView(iconBtn("?") { showPanel(buildTutorial()) })
-                  bar.addView(iconBtn("⚙") { openSettings() })
-                  bar.addView(iconBtn("ℹ") { showPanel(buildAbout()) })
-                  col.addView(bar)
-
+                  val sp = View(this)
+                  sub.addView(sp, LinearLayout.LayoutParams(0, 1, 1f))
                   chip = TextView(this)
                   chip.setTextColor(t.main)
                   chip.textSize = 13f
@@ -1427,9 +1685,8 @@ jobs:
                   chip.isClickable = true
                   chip.setOnClickListener { clearFilter() }
                   chip.visibility = View.GONE
-                  val clp = LinearLayout.LayoutParams(WRAP, WRAP)
-                  clp.leftMargin = dp(16)
-                  col.addView(chip, clp)
+                  sub.addView(chip)
+                  col.addView(sub)
 
                   rv = RecyclerView(this)
                   rv.layoutManager = GridLayoutManager(this, spans)
@@ -1463,7 +1720,7 @@ jobs:
                   adapter.notifyDataSetChanged()
                   if (::chip.isInitialized) {
                       if (f == null) chip.visibility = View.GONE
-                      else { chip.text = "Filtr: " + f + "   ✕"; chip.visibility = View.VISIBLE }
+                      else { chip.text = "Filtr: " + f + "  (bekor qilish)"; chip.visibility = View.VISIBLE }
                   }
               }
 
@@ -1531,7 +1788,7 @@ jobs:
                   tt.textSize = 18f
                   tt.typeface = Typeface.DEFAULT_BOLD
                   head.addView(tt, LinearLayout.LayoutParams(0, WRAP, 1f))
-                  head.addView(iconBtn("✕") { closePanel() })
+                  head.addView(textBtn("Yopish") { closePanel() })
                   col.addView(head)
                   val sv = ScrollView(this)
                   sv.addView(body)
@@ -1547,6 +1804,7 @@ jobs:
               }
 
               private fun closePanel() {
+                  if (onbStep > 0) Prefs.set("onb_done", true)
                   panel?.let { root.removeView(it) }
                   panel = null
                   settingsOpen = false
@@ -1554,6 +1812,15 @@ jobs:
                   calibStep = 0
                   calibText = null
                   calibTarget = null
+                  onbStep = 0
+                  onbStepTv = null
+                  onbTitle = null
+                  onbDesc = null
+                  onbState = null
+                  onbNext = null
+                  onbMeter = null
+                  onbTarget = null
+                  onbDemo = null
               }
 
               private fun body(): LinearLayout {
@@ -1563,34 +1830,223 @@ jobs:
                   return b
               }
 
-              // ---- qo'llanma
-              private fun buildTutorial(): FrameLayout {
+              // ---- o'rgatish (topshiriqlar)
+              private fun startOnboarding() {
+                  val p = FrameLayout(this)
+                  p.setBackgroundColor(t.bg)
+                  p.isClickable = true
+
+                  val col = LinearLayout(this)
+                  col.orientation = LinearLayout.VERTICAL
+                  col.setPadding(dp(22), dp(28), dp(22), dp(22))
+
+                  val stepTv = TextView(this)
+                  stepTv.setTextColor(t.main)
+                  stepTv.textSize = 13f
+                  stepTv.typeface = Typeface.DEFAULT_BOLD
+                  col.addView(stepTv)
+
+                  val title = TextView(this)
+                  title.setTextColor(t.light)
+                  title.textSize = 22f
+                  title.typeface = Typeface.DEFAULT_BOLD
+                  val tlp0 = LinearLayout.LayoutParams(MATCH, WRAP)
+                  tlp0.topMargin = dp(8)
+                  col.addView(title, tlp0)
+
+                  val desc = TextView(this)
+                  desc.setTextColor(0xFFB4CAD2.toInt())
+                  desc.textSize = 14f
+                  val dlp = LinearLayout.LayoutParams(MATCH, WRAP)
+                  dlp.topMargin = dp(10)
+                  col.addView(desc, dlp)
+
+                  val demo = DemoView(this)
+                  demo.colMain = t.main
+                  demo.colLight = t.light
+                  val demoLp = LinearLayout.LayoutParams(MATCH, dp(210))
+                  demoLp.topMargin = dp(14)
+                  col.addView(demo, demoLp)
+
+                  val state = TextView(this)
+                  state.setTextColor(t.main)
+                  state.textSize = 15f
+                  state.typeface = Typeface.DEFAULT_BOLD
+                  state.gravity = Gravity.CENTER
+                  val slp = LinearLayout.LayoutParams(MATCH, WRAP)
+                  slp.topMargin = dp(6)
+                  col.addView(state, slp)
+
+                  val meter = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+                  meter.max = 100
+                  meter.progressTintList = ColorStateList.valueOf(t.main)
+                  meter.visibility = View.GONE
+                  val mlp = LinearLayout.LayoutParams(MATCH, dp(10))
+                  mlp.topMargin = dp(8)
+                  col.addView(meter, mlp)
+
+                  col.addView(View(this), LinearLayout.LayoutParams(MATCH, 0, 1f))
+
+                  val next = button("Keyingi") { onbNextClick() }
+                  col.addView(next)
+
+                  val skip = TextView(this)
+                  skip.text = "O'tkazib yuborish"
+                  skip.setTextColor(0xFF8AA7B0.toInt())
+                  skip.textSize = 13f
+                  skip.gravity = Gravity.CENTER
+                  skip.setPadding(dp(10), dp(14), dp(10), dp(4))
+                  skip.isClickable = true
+                  skip.setOnClickListener { finishOnboarding() }
+                  col.addView(skip, LinearLayout.LayoutParams(MATCH, WRAP))
+
+                  p.addView(col, FrameLayout.LayoutParams(MATCH, MATCH))
+
+                  val target = View(this)
+                  val g = GradientDrawable()
+                  g.shape = GradientDrawable.OVAL
+                  g.setStroke(dp(4), t.main)
+                  g.setColor((t.main and 0x00FFFFFF) or (0x22 shl 24))
+                  target.background = g
+                  target.visibility = View.GONE
+                  val tlp = FrameLayout.LayoutParams(dp(76), dp(76), Gravity.END or Gravity.CENTER_VERTICAL)
+                  tlp.rightMargin = dp(24)
+                  p.addView(target, tlp)
+
+                  showPanel(p)
+                  onbStepTv = stepTv
+                  onbTitle = title
+                  onbDesc = desc
+                  onbState = state
+                  onbNext = next
+                  onbMeter = meter
+                  onbTarget = target
+                  onbDemo = demo
+                  showStep(1)
+              }
+
+              private fun showStep(n: Int) {
+                  onbStep = n
+                  onbDone = false
+                  onbHold = 0L
+                  onbAcc = 0f
+                  val s = steps[n - 1]
+                  onbStepTv?.text = "Topshiriq " + n + " / " + steps.size
+                  onbTitle?.text = s.title
+                  onbDesc?.text = s.desc
+                  onbDemo?.demo = s.demo
+                  onbMeter?.progress = 0
+                  onbMeter?.visibility = if (n == 3) View.VISIBLE else View.GONE
+                  onbTarget?.visibility = if (n == 2) View.VISIBLE else View.GONE
+                  onbState?.text = if (has(Manifest.permission.CAMERA)) "Kutilmoqda..." else "Kamera ruxsatini bering"
+                  onbNext?.text = if (n == steps.size) "Boshlash" else "Keyingi"
+                  setNextEnabled(false)
+              }
+
+              private fun setNextEnabled(on: Boolean) {
+                  val b = onbNext ?: return
+                  val g = GradientDrawable()
+                  g.cornerRadius = dp(16).toFloat()
+                  if (on) {
+                      g.setColor(t.main)
+                      b.setTextColor(t.bg)
+                  } else {
+                      g.setColor((t.main and 0x00FFFFFF) or (0x22 shl 24))
+                      g.setStroke(dp(1), (t.main and 0x00FFFFFF) or (0x66 shl 24))
+                      b.setTextColor(0xFF6F8A93.toInt())
+                  }
+                  b.background = g
+              }
+
+              private fun onbComplete() {
+                  if (onbDone) return
+                  onbDone = true
+                  onbState?.text = "Bajarildi"
+                  setNextEnabled(true)
+              }
+
+              private fun onbNextClick() {
+                  if (!onbDone) { toast("Avval topshiriqni bajaring"); return }
+                  if (onbStep >= steps.size) finishOnboarding() else showStep(onbStep + 1)
+              }
+
+              private fun finishOnboarding() {
+                  Prefs.set("onb_done", true)
+                  closePanel()
+              }
+
+              // true: hodisa o'rgatish tomonidan ishlatildi (odatdagi amal bajarilmaydi)
+              private fun onbHandle(ev: HandEvent): Boolean {
+                  val now = SystemClock.uptimeMillis()
+                  when (ev) {
+                      is HandEvent.Frame -> {
+                          if (onbDone) return false
+                          if (onbStep == 1) {
+                              if (ev.hands.isNotEmpty()) {
+                                  if (onbHold == 0L) onbHold = now
+                                  if (now - onbHold >= 700) onbComplete()
+                              } else onbHold = 0L
+                          } else if (onbStep == 3) {
+                              onbMeter?.progress = (ev.meter * 100f).toInt()
+                              if (ev.code == 2) {
+                                  if (onbHold == 0L) onbHold = now
+                                  if (now - onbHold >= 300) onbComplete()
+                              } else onbHold = 0L
+                          }
+                          return false
+                      }
+                      is HandEvent.Cursor -> {
+                          val tg = onbTarget
+                          if (onbStep == 2 && !onbDone && tg != null && ev.visible) {
+                              val l = IntArray(2)
+                              tg.getLocationOnScreen(l)
+                              val ddx = sx(ev.x) - (l[0] + tg.width / 2)
+                              val ddy = sy(ev.y) - (l[1] + tg.height / 2)
+                              if (hypot(ddx.toFloat(), ddy.toFloat()) < dp(44)) {
+                                  if (onbHold == 0L) onbHold = now
+                                  if (now - onbHold >= 600) onbComplete()
+                              } else onbHold = 0L
+                          }
+                          return false
+                      }
+                      is HandEvent.PinchMove -> {
+                          if (onbStep == 4 && !onbDone) {
+                              onbAcc += ev.dy
+                              if (onbAcc > 0.2f) onbComplete()
+                          }
+                          return false
+                      }
+                      is HandEvent.Back -> { if (onbStep == 5) onbComplete(); return true }
+                      is HandEvent.Home -> { if (onbStep == 6) onbComplete(); return true }
+                      is HandEvent.Palm -> { if (onbStep == 7) onbComplete(); return true }
+                      is HandEvent.Zoom -> return true
+                      is HandEvent.Letter -> return true
+                      is HandEvent.Bright -> return true
+                      else -> return false
+                  }
+              }
+
+              // ---- qo'llanma (matn, topshiriqsiz)
+              private fun buildGuide(): FrameLayout {
                   val b = body()
                   val live = txt("Hozir: -", 15f, t.main, true)
                   postureLabel = live
                   b.addView(live)
-                  val tut = listOf(
-                      Triple("☝️", "Ko'rsatkich barmoq", "Barmoq uchi ekrandagi kursorni boshqaradi. Qo'lingizni old kameraga qarata ushlang."),
-                      Triple("🤏", "Chimdish", "Bosh va ko'rsatkich barmoqni birlashtiring: bosish (ilovani ochish). Chimdib turib siljitsangiz: scroll."),
-                      Triple("✊", "Mushtlash (0,6 s)", "Orqaga qaytish. Qo'ng'iroq paytida: rad etish."),
-                      Triple("✌️", "Ikki barmoq (0,6 s)", "Uyga qaytish."),
-                      Triple("🖐", "Ochiq kaft (0,7 s ushlab)", "Keyin kaftni o'ngga/chapga qiyshaytiring: ovoz. Yuqoriga/pastga siljiting: yorqinlik. Qo'ng'iroq paytida: javob berish."),
-                      Triple("🤟", "Uch barmoq", "Ko'rsatkich, o'rta va nomsiz barmoqni ko'tarib, havoda harfni bir chiziqda chizing. Masalan T: chapdan o'ngga, so'ng o'rtadan pastga. Barmoqlarni tushirsangiz harf aniqlanadi."),
-                      Triple("🙌", "Ikki qo'l", "Ikki qo'lni uzoqlashtirsangiz kattalashadi, yaqinlashtirsangiz kichrayadi."),
-                      Triple("👆", "Oddiy tegish ham ishlaydi", "Telefon ekraniga barmoq bilan ham tegishingiz mumkin.")
+                  val items = listOf(
+                      Pair("Ko'rsatkich barmoq", "Barmoq uchi ekrandagi kursorni boshqaradi. Qo'lingizni old kameraga qarata ushlang."),
+                      Pair("Tegizish", "Bosh va ko'rsatkich barmoq uchini tegizing: bosish (ilovani ochish). Tegizib turib siljitsangiz: ro'yxat suriladi."),
+                      Pair("Mushtlash (0,6 s)", "Orqaga qaytish. Qo'ng'iroq paytida: rad etish."),
+                      Pair("Ikki barmoq (0,6 s)", "Bosh ekranga qaytish."),
+                      Pair("Ochiq kaft (0,7 s)", "Keyin kaftni o'ngga yoki chapga qiyshaytiring: ovoz. Yuqoriga yoki pastga siljiting: yorqinlik. Qo'ng'iroq paytida: javob berish."),
+                      Pair("L shakl (zoom)", "Bosh va ko'rsatkich barmoqni L harfi shaklida ochib, 0,6 s ushlang. Keyin barmoqlarni bir-biridan uzoqlashtirsangiz kattalashadi, yaqinlashtirsangiz kichrayadi."),
+                      Pair("Uch barmoq (harf chizish)", "Ko'rsatkich, o'rta va nomsiz barmoqni ko'tarib, havoda harfni bir chiziqda chizing. Masalan T: chapdan o'ngga, so'ng o'rtadan pastga. Barmoqlarni tushirsangiz harf aniqlanadi."),
+                      Pair("Oddiy tegish", "Telefon ekraniga barmoq bilan ham tegishingiz mumkin.")
                   )
-                  for ((e, h, s) in tut) {
+                  for ((h, s) in items) {
                       val r = LinearLayout(this)
-                      r.orientation = LinearLayout.HORIZONTAL
-                      r.gravity = Gravity.CENTER_VERTICAL
-                      r.setPadding(dp(12), dp(10), dp(12), dp(10))
+                      r.orientation = LinearLayout.VERTICAL
+                      r.setPadding(dp(14), dp(10), dp(14), dp(10))
                       r.background = glass()
-                      val em = TextView(this)
-                      em.text = e
-                      em.textSize = 30f
-                      r.addView(em, LinearLayout.LayoutParams(dp(52), WRAP))
-                      val c = LinearLayout(this)
-                      c.orientation = LinearLayout.VERTICAL
                       val a = TextView(this)
                       a.text = h
                       a.setTextColor(t.light)
@@ -1600,9 +2056,8 @@ jobs:
                       d.text = s
                       d.setTextColor(0xFF8AA7B0.toInt())
                       d.textSize = 12f
-                      c.addView(a)
-                      c.addView(d)
-                      r.addView(c, LinearLayout.LayoutParams(0, WRAP, 1f))
+                      r.addView(a)
+                      r.addView(d)
                       val lp = LinearLayout.LayoutParams(MATCH, WRAP)
                       lp.topMargin = dp(8)
                       b.addView(r, lp)
@@ -1614,16 +2069,25 @@ jobs:
               private fun buildAbout(): FrameLayout {
                   val b = body()
                   val ver = try { packageManager.getPackageInfo(packageName, 0).versionName } catch (e: Exception) { "" }
-                  b.addView(txt("Hand Control", 24f, t.main, true))
-                  b.addView(txt("Qo'l harakatlari bilan telefonni boshqaring. Ilova offlayn ishlaydi: internetga chiqmaydi, kamera tasviri saqlanmaydi.", 14f, t.light))
+                  val logo = ImageView(this)
+                  logo.setImageResource(R.drawable.hc_logo)
+                  val llp = LinearLayout.LayoutParams(dp(110), dp(110))
+                  llp.gravity = Gravity.CENTER_HORIZONTAL
+                  llp.topMargin = dp(8)
+                  b.addView(logo, llp)
+                  val nm = txt("Hand Control", 24f, t.main, true)
+                  nm.gravity = Gravity.CENTER
+                  b.addView(nm)
+                  val ds = txt("Qo'l harakatlari bilan telefonni boshqaring. Ilova offlayn ishlaydi: internetga chiqmaydi, kamera tasviri saqlanmaydi.", 14f, t.light)
+                  ds.gravity = Gravity.CENTER
+                  b.addView(ds)
                   b.addView(txt("Muallif: Shoxrux", 16f, t.light, true))
                   b.addView(txt("Versiya: " + ver, 13f, t.light))
                   b.addView(txt("Litsenziya: MIT", 13f, t.light))
-                  b.addView(button("📣 Telegram kanal") {
-                      try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://t.me/Hand_Control_Chanel"))) }
-                      catch (e: Exception) { toast("Telegram yoki brauzer topilmadi") }
-                  })
-                  b.addView(button("🏠 Asosiy ekran (launcher) qilish") {
+                  b.addView(button("Telegram kanal") { openUrl("https://t.me/Hand_Control_app") })
+                  b.addView(button("YouTube kanal") { openUrl("https://www.youtube.com/@Hand_Control_app") })
+                  b.addView(button("Muallif bilan aloqa (Telegram)") { openUrl("https://t.me/user_shoxruh") })
+                  b.addView(button("Asosiy ekran (launcher) qilish") {
                       try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) { toast("Sozlamalarni ochib bo'lmadi") }
                   })
                   return makePanel("Haqida", b)
@@ -1668,7 +2132,7 @@ jobs:
               }
 
               private fun permBtn(label: String, ok: Boolean, action: () -> Unit): TextView =
-                  button((if (ok) "✅ " else "❌ ") + label, action)
+                  button((if (ok) "Berilgan: " else "Kerak: ") + label, action)
 
               private fun openSettings() {
                   showPanel(buildSettings())
@@ -1681,14 +2145,14 @@ jobs:
                   b.addView(row("Qo'l kuzatuvi (kamera)", "O'chirsangiz kamera umuman ishlamaydi", "svc_on", true) { c ->
                       if (c) startSvcIfAllowed() else HandService.stop(this)
                   })
-                  b.addView(row("GPU tezlatish", "Sekin ishlasa yoqib yoki o'chirib ko'ring", "gpu", true) { reloadSvc() })
+                  b.addView(row("GPU tezlatish (tajriba)", "Standart: o'chiq. Ishlashi telefonga bog'liq", "gpu", false) { reloadSvc() })
                   b.addView(row("Qo'l skeletini ko'rsatish", "Pastki o'ngdagi kichik oyna", "f_skel", true) { c -> overlay.showMini = c })
                   b.addView(row("Boshqa ilovalarda boshqarish", "Ruxsatlar kerak (pastda)", "g_global", true) { })
 
                   b.addView(sec("Funksiyalar"))
-                  b.addView(row("1) Havoda harf chizish", "3 barmoq bilan harf chizing: ilova ochiladi/filtrlanadi", "f_draw", true) { })
-                  b.addView(row("2) Ikki qo'l bilan zoom", "Ikki qo'lni ajratib/yaqinlashtirib", "f_zoom", true) { reloadSvc() })
-                  b.addView(row("3) Ovoz va yorqinlik", "Ochiq kaftni qiyshaytirish / siljitish", "f_volbright", true) { })
+                  b.addView(row("1) Havoda harf chizish", "3 barmoq bilan harf chizing: ilova ochiladi yoki filtrlanadi", "f_draw", true) { })
+                  b.addView(row("2) Zoom (bitta qo'lda)", "Bosh va ko'rsatkich barmoqni L shaklida ochib, ajrating", "f_zoom", true) { })
+                  b.addView(row("3) Ovoz va yorqinlik", "Ochiq kaftni qiyshaytirish yoki siljitish", "f_volbright", true) { })
                   b.addView(row("4) Qo'ng'iroqqa javob", "Kaft: javob, mushtlash: rad etish", "f_calls", true) { })
                   b.addView(row("6) Mavzular", "Jarvis, Matrix, Cyberpunk", "f_themes", true) { rebuild() })
                   if (Prefs.on("f_themes")) {
@@ -1716,8 +2180,8 @@ jobs:
                       b.addView(rowT, rlp)
                   }
                   b.addView(row("7) Kalibrovka", "Kursor qamrovini qo'lingizga moslash", "f_calib", false) { })
-                  b.addView(button("🎯 Kalibrovka qilish") { startCalib() })
-                  b.addView(row("8) Maxfiylik belgisi", "Yuqorida yashil nuqta: kamera ishlayapti", "f_privacy", true) { rebuild() })
+                  b.addView(button("Kalibrovka qilish") { startCalib() })
+                  b.addView(row("8) Maxfiylik belgisi", "Yashil nuqta: kamera ishlayapti", "f_privacy", true) { rebuild() })
 
                   b.addView(sec("Ruxsatlar"))
                   b.addView(permBtn("Boshqa ilovalar ustida chizish", Settings.canDrawOverlays(this)) {
@@ -1732,7 +2196,7 @@ jobs:
                   b.addView(permBtn("Qo'ng'iroqqa javob berish ruxsati", has(Manifest.permission.READ_PHONE_STATE)) {
                       phoneLauncher.launch(arrayOf(Manifest.permission.READ_PHONE_STATE, Manifest.permission.ANSWER_PHONE_CALLS))
                   })
-                  b.addView(button("🏠 Asosiy ekran (launcher) qilish") {
+                  b.addView(button("Asosiy ekran (launcher) qilish") {
                       try { startActivity(Intent(Settings.ACTION_HOME_SETTINGS)) } catch (e: Exception) { toast("Sozlamalarni ochib bo'lmadi") }
                   })
                   return makePanel("Sozlamalar", b)
@@ -1757,7 +2221,7 @@ jobs:
                   val tlp = FrameLayout.LayoutParams(dp(44), dp(44), Gravity.TOP or Gravity.START)
                   tlp.setMargins(dp(24), dp(40), 0, 0)
                   p.addView(target, tlp)
-                  val cancel = iconBtn("Bekor qilish") { closePanel() }
+                  val cancel = textBtn("Bekor qilish") { closePanel() }
                   p.addView(cancel, FrameLayout.LayoutParams(WRAP, WRAP, Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL))
                   showPanel(p)
                   calibText = tx
@@ -1771,11 +2235,11 @@ jobs:
                   val tg = calibTarget ?: return
                   val lp = tg.layoutParams as FrameLayout.LayoutParams
                   if (calibStep == 1) {
-                      tx.text = "1/2: Ko'rsatkich barmog'ingizni telefonning YUQORI-CHAP burchagiga yetadigan holatga olib boring va chimdib bosing."
+                      tx.text = "1/2: Ko'rsatkich barmog'ingizni telefonning YUQORI-CHAP burchagiga yetadigan holatga olib boring va barmoqlarni tegizing."
                       lp.gravity = Gravity.TOP or Gravity.START
                       lp.setMargins(dp(24), dp(40), 0, 0)
                   } else {
-                      tx.text = "2/2: Endi PASTKI-O'NG burchakka yetadigan holatga olib boring va chimdib bosing."
+                      tx.text = "2/2: Endi PASTKI-O'NG burchakka yetadigan holatga olib boring va barmoqlarni tegizing."
                       lp.gravity = Gravity.BOTTOM or Gravity.END
                       lp.setMargins(0, 0, dp(24), dp(70))
                   }
@@ -1805,7 +2269,7 @@ jobs:
                       Prefs.setFloat("cal_y1", y1)
                       Prefs.set("f_calib", true)
                       closePanel()
-                      toast("Kalibrovka saqlandi ✅")
+                      toast("Kalibrovka saqlandi")
                   }
               }
 
@@ -1881,10 +2345,11 @@ jobs:
               }
 
               private fun onHand(ev: HandEvent) {
+                  if (onbStep > 0 && onbHandle(ev)) return
                   when (ev) {
                       is HandEvent.Frame -> {
                           overlay.setFrame(ev.hands, ev.trail)
-                          status.text = ev.posture + " · " + ev.fps + " fps"
+                          status.text = ev.posture + "  |  " + ev.fps + " fps"
                           postureLabel?.text = "Hozir: " + ev.posture
                       }
                       is HandEvent.Cursor -> overlay.setCursor(ev.x, ev.y, ev.visible)
@@ -1907,7 +2372,7 @@ jobs:
                       is HandEvent.Back -> handBack()
                       is HandEvent.Home -> { closePanel(); clearFilter(); rv.scrollToPosition(0) }
                       is HandEvent.Zoom -> {
-                          spans = (if (ev.factor > 1f) spans - 1 else spans + 1).coerceIn(3, 6)
+                          spans = (if (ev.factor > 1f) spans - 1 else spans + 1).coerceIn(2, 6)
                           (rv.layoutManager as GridLayoutManager).spanCount = spans
                       }
                       is HandEvent.Bright -> windowBrightness(ev.step)
@@ -1986,51 +2451,15 @@ jobs:
           EOF
 
           cat > app/src/main/res/drawable/ic_launcher_background.xml <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-              <path android:fillColor="#07121F" android:pathData="M0,0h108v108h-108z" />
-          </vector>
-          EOF
-
-          cat > app/src/main/res/drawable/ic_launcher_foreground.xml <<'EOF'
-          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-              <path android:strokeColor="#22D3EE" android:strokeWidth="0.7" android:strokeAlpha="0.45" android:fillColor="#00000000" android:pathData="M21,54 a33,33 0 1,0 66,0 a33,33 0 1,0 -66,0" />
-              <path android:strokeColor="#22D3EE" android:strokeWidth="0.5" android:strokeAlpha="0.35" android:fillColor="#00000000" android:pathData="M29,54 a25,25 0 1,0 50,0 a25,25 0 1,0 -50,0" />
-              <path android:pathData="M54.5,78.8 L43.2,70.7 L45.9,58.3" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-              <path android:pathData="M45.9,58.3 L53.5,56.2 L61.0,57.8 L67.5,62.6 L54.5,78.8" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-              <path android:pathData="M43.2,70.7 L36.7,64.8 L32.4,58.3 L29.7,52.4" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-              <path android:pathData="M45.9,58.3 L43.7,47.5 L42.7,40.5 L42.1,34.0" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-              <path android:pathData="M53.5,56.2 L53.5,44.3 L53.5,36.2 L53.5,29.2" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-              <path android:pathData="M61.0,57.8 L63.2,47.0 L64.3,40.0 L64.8,34.0" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-              <path android:pathData="M67.5,62.6 L71.3,54.0 L73.4,48.6 L75.1,43.7" android:strokeColor="#22D3EE" android:strokeWidth="1.6" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-              <path android:fillColor="#22D3EE" android:pathData="M53.4,78.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M42.1,70.7 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M35.6,64.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M31.299999999999997,58.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M44.8,58.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M52.4,56.2 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M59.9,57.8 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M66.4,62.6 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M42.6,47.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M41.6,40.5 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M52.4,44.3 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M52.4,36.2 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M62.1,47.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M63.199999999999996,40.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M70.2,54.0 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#22D3EE" android:pathData="M72.30000000000001,48.6 a1.1,1.1 0 1,0 2.2,0 a1.1,1.1 0 1,0 -2.2,0" />
-              <path android:fillColor="#A5F3FC" android:pathData="M27.8,52.4 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
-              <path android:fillColor="#A5F3FC" android:pathData="M40.2,34.0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
-              <path android:fillColor="#A5F3FC" android:pathData="M51.6,29.2 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
-              <path android:fillColor="#A5F3FC" android:pathData="M62.9,34.0 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
-              <path android:fillColor="#A5F3FC" android:pathData="M73.19999999999999,43.7 a1.9,1.9 0 1,0 3.8,0 a1.9,1.9 0 1,0 -3.8,0" />
-              <path android:strokeColor="#A5F3FC" android:strokeWidth="0.6" android:fillColor="#00000000" android:pathData="M37.5,34.0 a4.6,4.6 0 1,0 9.2,0 a4.6,4.6 0 1,0 -9.2,0" />
-          </vector>
+          <shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+              <gradient android:startColor="#0F2C4A" android:endColor="#190F2D" android:angle="315" />
+          </shape>
           EOF
 
           cat > app/src/main/res/mipmap-anydpi-v26/ic_launcher.xml <<'EOF'
           <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
               <background android:drawable="@drawable/ic_launcher_background" />
-              <foreground android:drawable="@drawable/ic_launcher_foreground" />
+              <foreground android:drawable="@drawable/hc_fg" />
           </adaptive-icon>
           EOF
 
@@ -2067,6 +2496,1077 @@ jobs:
               android:canPerformGestures="true"
               android:description="@string/a11y_desc"
               android:notificationTimeout="100" />
+          EOF
+
+          base64 -d > app/src/main/res/drawable-nodpi/hc_logo.webp <<'EOF'
+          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
+          EOF
+
+          base64 -d > app/src/main/res/drawable-nodpi/hc_fg.webp <<'EOF'
+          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
+          EOF
+
+          base64 -d > app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp <<'EOF'
+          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
           EOF
 
           curl -L -o app/src/main/assets/hand_landmarker.task \
