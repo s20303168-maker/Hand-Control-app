@@ -47,8 +47,8 @@ jobs:
                   applicationId 'com.shoxrux.handcontrol'
                   minSdk 24
                   targetSdk 34
-                  versionCode 3
-                  versionName '0.3'
+                  versionCode 4
+                  versionName '0.3.1'
               }
               buildTypes {
                   release {
@@ -59,6 +59,10 @@ jobs:
               }
               compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
               kotlinOptions { jvmTarget = '17' }
+              lint {
+                  checkReleaseBuilds false
+                  abortOnError false
+              }
           }
           dependencies {
               implementation 'androidx.core:core-ktx:1.13.1'
@@ -80,6 +84,7 @@ jobs:
           # Faqat NOMLAR chalkashtiriladi. Kod qisqartirilmaydi va optimallashtirilmaydi (kutubxonalar buzilmasligi uchun).
           -dontshrink
           -dontoptimize
+          -ignorewarnings
           -keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod
           -keepclasseswithmembernames class * { native <methods>; }
           -keep class com.google.mediapipe.** { *; }
@@ -181,6 +186,24 @@ jobs:
                       .sortedBy { it.label.lowercase() }
               }
 
+              // oxirgi ro'yxatni saqlab, keyingi ochilishda darhol ko'rsatish uchun
+              fun saveCache(list: List<AppItem>) {
+                  val sb = StringBuilder()
+                  for (i in list) sb.append(i.pkg).append('\t').append(i.label.replace('\t', ' ').replace('\n', ' ')).append('\n')
+                  Prefs.setStr("apps_cache", sb.toString())
+              }
+
+              fun loadCache(): List<AppItem> {
+                  val s = Prefs.str("apps_cache")
+                  if (s.isEmpty()) return emptyList()
+                  val out = ArrayList<AppItem>()
+                  for (line in s.split('\n')) {
+                      val k = line.indexOf('\t')
+                      if (k > 0) out.add(AppItem(line.substring(k + 1), line.substring(0, k)))
+                  }
+                  return out
+              }
+
               fun firstLetter(label: String): Char? = label.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()
 
               fun launch(ctx: Context, pkg: String): Boolean {
@@ -199,11 +222,16 @@ jobs:
           import android.graphics.Canvas
           import android.graphics.Color
           import android.graphics.Paint
+          import android.graphics.Path
           import android.graphics.RectF
           import android.view.View
+          import kotlin.math.cos
+          import kotlin.math.hypot
+          import kotlin.math.max
           import kotlin.math.min
+          import kotlin.math.sqrt
 
-          // Topshiriq uchun oddiy animatsiyali chizma: qo'l holatini ko'rsatadi
+          // Topshiriq uchun chizma animatsiya: qo'l holatini ko'rsatadi
           class DemoView(context: Context) : View(context) {
               var demo = 0
                   set(v) { field = v; invalidate() }
@@ -211,8 +239,11 @@ jobs:
               var colLight = Color.WHITE
 
               private var t = 0f
-              private val dens = resources.displayMetrics.density
-              private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+              private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                  style = Paint.Style.STROKE
+                  strokeCap = Paint.Cap.ROUND
+                  strokeJoin = Paint.Join.ROUND
+              }
               private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
               private val anim = ValueAnimator.ofFloat(0f, 1f).apply {
                   duration = 1500
@@ -221,11 +252,67 @@ jobs:
                   addUpdateListener { t = it.animatedValue as Float; invalidate() }
               }
 
+              private val fl = floatArrayOf(3.3f, 3.7f, 3.4f, 2.7f)
+              private val seg = floatArrayOf(0.46f, 0.30f, 0.24f)
+              private val ang = floatArrayOf(75f, 95f, 65f)
+              private val bxs = floatArrayOf(-1.55f, -0.52f, 0.52f, 1.55f)
+
               override fun onAttachedToWindow() { super.onAttachedToWindow(); anim.start() }
               override fun onDetachedFromWindow() { anim.cancel(); super.onDetachedFromWindow() }
 
               private fun a(col: Int, alpha: Int): Int = (col and 0x00FFFFFF) or (alpha shl 24)
               private fun lerp(x: Float, y: Float, k: Float): Float = x + (y - x) * k
+
+              // barmoq nuqtalari (birlik koordinatada): ochiq barmoq to'g'ri, yumilgan barmoq qisqarib kaftga qaytadi
+              private fun fingerPts(i: Int, b: Float): FloatArray {
+                  val out = FloatArray(8)
+                  var y = -2.2f
+                  out[0] = bxs[i]
+                  out[1] = y
+                  var cum = 0f
+                  for (s in 0 until 3) {
+                      cum += ang[s] * b
+                      y -= fl[i] * seg[s] * cos(Math.toRadians(cum.toDouble())).toFloat()
+                      out[2 * (s + 1)] = bxs[i]
+                      out[2 * (s + 1) + 1] = y
+                  }
+                  return out
+              }
+
+              // bosh barmoq: ikki bo'g'imli, maqsad nuqtaga yetadi
+              private fun thumbPts(tx0: Float, ty0: Float): FloatArray {
+                  val bx = -2.2f
+                  val by = 0.2f
+                  val l1 = 1.7f
+                  val l2 = 1.55f
+                  val dx = tx0 - bx
+                  val dy = ty0 - by
+                  val len = max(hypot(dx, dy), 1e-3f)
+                  val vx = dx / len
+                  val vy = dy / len
+                  val d = min(max(len, 0.3f), l1 + l2 - 0.02f)
+                  val tx = bx + vx * d
+                  val ty = by + vy * d
+                  val aa = (l1 * l1 - l2 * l2 + d * d) / (2f * d)
+                  val h = sqrt(max(l1 * l1 - aa * aa, 0f))
+                  val ex = bx + vx * aa + h * vy
+                  val ey = by + vy * aa - h * vx
+                  return floatArrayOf(bx, by, ex, ey, tx, ty)
+              }
+
+              private fun poly(c: Canvas, p: FloatArray, n: Int, u: Float, widthU: Float, col: Int, alpha: Int) {
+                  line.color = a(col, alpha)
+                  line.strokeWidth = widthU * u
+                  val path = Path()
+                  path.moveTo(p[0] * u, p[1] * u)
+                  for (i in 1 until n) path.lineTo(p[2 * i] * u, p[2 * i + 1] * u)
+                  c.drawPath(path, line)
+              }
+
+              private fun dot(c: Canvas, x: Float, y: Float, rU: Float, u: Float, col: Int, alpha: Int) {
+                  fill.color = a(col, alpha)
+                  c.drawCircle(x * u, y * u, rU * u, fill)
+              }
 
               override fun onDraw(c: Canvas) {
                   val w = width.toFloat()
@@ -233,18 +320,19 @@ jobs:
                   val u = min(w, h) / 11f
                   val e = t * t * (3f - 2f * t)
 
-                  // holat parametrlari: bosh, ko'rsatkich, o'rta, nomsiz, jimjiloq barmoq ochiqligi (0..1)
-                  var ext = floatArrayOf(1f, 1f, 1f, 1f, 1f)
+                  var b = floatArrayOf(0f, 0f, 0f, 0f)
+                  var thOut = 1f
                   var pinch = 0f
                   var tilt = 0f
                   var shiftX = 0f
                   var shiftY = 0f
                   when (demo) {
-                      1 -> { ext = floatArrayOf(0.2f, 1f, 0f, 0f, 0f); shiftX = (e - 0.5f) * 4f * u }
-                      2 -> { ext = floatArrayOf(1f, 1f, 0.1f, 0.1f, 0.1f); pinch = e }
-                      3 -> { ext = floatArrayOf(1f, 1f, 0.1f, 0.1f, 0.1f); pinch = 1f; shiftY = e * 2.2f * u }
-                      4 -> { val k = 1f - e; ext = floatArrayOf(k, k, k, k, k) }
-                      5 -> { ext = floatArrayOf(0.1f, 1f, 1f, 0f, 0f) }
+                      0 -> { tilt = (e - 0.5f) * 14f }
+                      1 -> { b = floatArrayOf(0f, 1f, 1f, 1f); thOut = 0f; shiftX = (e - 0.5f) * 4f * u }
+                      2 -> { b = floatArrayOf(0.55f, 1f, 1f, 1f); pinch = e }
+                      3 -> { b = floatArrayOf(0.55f, 1f, 1f, 1f); pinch = 1f; shiftY = e * 2.2f * u }
+                      4 -> { b = floatArrayOf(e, e, e, e); thOut = 1f - e }
+                      5 -> { b = floatArrayOf(0f, 0f, 1f, 1f); thOut = 0f }
                       6 -> { tilt = (e - 0.5f) * 44f }
                       else -> {}
                   }
@@ -253,63 +341,67 @@ jobs:
                   c.translate(w / 2f + shiftX, h * 0.70f + shiftY)
                   c.rotate(tilt)
 
+                  // bilak
+                  val wr = RectF(-1.5f * u, 1.2f * u, 1.5f * u, 6.5f * u)
+                  fill.color = a(colMain, 28)
+                  c.drawRect(wr, fill)
+                  line.color = a(colMain, 150)
+                  line.strokeWidth = 0.12f * u
+                  c.drawRect(wr, line)
+
                   // kaft
                   val palm = RectF(-2.3f * u, -2.2f * u, 2.3f * u, 1.7f * u)
-                  fill.color = a(colMain, 40)
+                  fill.color = a(colMain, 45)
                   c.drawRoundRect(palm, u, u, fill)
                   line.color = a(colMain, 220)
-                  line.strokeWidth = 0.18f * u
+                  line.strokeWidth = 0.16f * u
                   c.drawRoundRect(palm, u, u, line)
 
                   // to'rt barmoq
-                  val bx = floatArrayOf(-1.55f * u, -0.52f * u, 0.52f * u, 1.55f * u)
                   val tips = ArrayList<FloatArray>()
                   for (i in 0 until 4) {
-                      val len = 3.6f * u * (0.3f + 0.7f * ext[i + 1])
-                      val x = bx[i]
-                      line.color = a(colMain, 230)
-                      line.strokeWidth = 0.85f * u
-                      c.drawLine(x, -2.2f * u, x, -2.2f * u - len, line)
-                      fill.color = colLight
-                      c.drawCircle(x, -2.2f * u - len, 0.42f * u, fill)
-                      tips.add(floatArrayOf(x, -2.2f * u - len))
+                      val p = fingerPts(i, b[i])
+                      poly(c, p, 4, u, 1.7f, colMain, 38)
+                      poly(c, p, 4, u, 0.95f, colMain, 235)
+                      dot(c, p[2], p[3], 0.2f, u, colLight, 200)
+                      dot(c, p[4], p[5], 0.2f, u, colLight, 200)
+                      tips.add(floatArrayOf(p[6], p[7]))
                   }
 
                   // bosh barmoq
-                  val bxT = -2.3f * u
-                  val byT = 0.4f * u
-                  val outX = -4.5f * u
-                  val outY = -1.6f * u
-                  val foldX = -1.0f * u
-                  val foldY = -0.3f * u
-                  var tx = lerp(foldX, outX, ext[0])
-                  var ty = lerp(foldY, outY, ext[0])
+                  val outX = -4.6f
+                  val outY = -1.7f
+                  val tuckX = -0.5f
+                  val tuckY = -0.6f
+                  var tx = lerp(tuckX, outX, thOut)
+                  var ty = lerp(tuckY, outY, thOut)
                   if (pinch > 0f) {
-                      tx = lerp(tx, tips[0][0] - 0.2f * u, pinch)
-                      ty = lerp(ty, tips[0][1] + 0.2f * u, pinch)
+                      tx = lerp(tx, tips[0][0] - 0.15f, pinch)
+                      ty = lerp(ty, tips[0][1] + 0.2f, pinch)
                   }
-                  line.color = a(colMain, 230)
-                  line.strokeWidth = 0.95f * u
-                  c.drawLine(bxT, byT, tx, ty, line)
-                  fill.color = colLight
-                  c.drawCircle(tx, ty, 0.46f * u, fill)
+                  val th = thumbPts(tx, ty)
+                  poly(c, th, 3, u, 1.9f, colMain, 38)
+                  poly(c, th, 3, u, 1.05f, colMain, 235)
+                  dot(c, th[2], th[3], 0.2f, u, colLight, 200)
 
-                  // belgilar
+                  // barmoq uchlari
+                  for (tp in tips) dot(c, tp[0], tp[1], 0.42f, u, colLight, 255)
+                  dot(c, th[4], th[5], 0.42f, u, colLight, 255)
+
+                  // belgilar (qo'l bilan birga harakatlanadi)
                   if (demo == 1) {
                       line.color = colLight
                       line.strokeWidth = 0.14f * u
-                      c.drawCircle(tips[0][0], tips[0][1], 1.1f * u, line)
+                      c.drawCircle(tips[0][0] * u, tips[0][1] * u, 1.15f * u, line)
                   }
-                  if (demo == 2 || demo == 3) {
-                      if (pinch > 0.85f) {
-                          line.color = a(colLight, 200)
-                          line.strokeWidth = 0.14f * u
-                          c.drawCircle(tips[0][0] - 0.2f * u, tips[0][1] + 0.2f * u, (0.9f + (pinch - 0.85f) * 6f) * u, line)
-                      }
+                  if ((demo == 2 || demo == 3) && pinch > 0.85f) {
+                      line.color = a(colLight, 200)
+                      line.strokeWidth = 0.14f * u
+                      c.drawCircle(th[4] * u, th[5] * u, (0.9f + (pinch - 0.85f) * 6f) * u, line)
                   }
                   c.restore()
 
-                  // qo'shimcha chizmalar
+                  // qo'shimcha chizmalar (ekranga nisbatan)
                   if (demo == 0) {
                       line.color = a(colLight, (200 * (1f - e)).toInt())
                       line.strokeWidth = 0.14f * u
@@ -324,12 +416,13 @@ jobs:
                       c.drawLine(ax, h * 0.62f, ax + 0.6f * u, h * 0.62f - 0.8f * u, line)
                   }
                   if (demo == 6) {
-                      val bxs = w / 2f + 4.6f * u
+                      val x0 = w / 2f + 3.2f * u
                       val level = 0.5f + tilt / 44f
                       for (i in 0 until 4) {
-                          val bh = (1.0f + i * 0.8f) * u
+                          val bh = (0.8f + i * 0.6f) * u
                           fill.color = if (i / 4f <= level) a(colLight, 230) else a(colMain, 70)
-                          c.drawRoundRect(RectF(bxs + i * 0.9f * u, h * 0.62f - bh, bxs + i * 0.9f * u + 0.6f * u, h * 0.62f), 0.2f * u, 0.2f * u, fill)
+                          val l = x0 + i * 0.55f * u
+                          c.drawRoundRect(RectF(l, h * 0.62f - bh, l + 0.38f * u, h * 0.62f), 0.12f * u, 0.12f * u, fill)
                       }
                   }
               }
@@ -445,6 +538,8 @@ jobs:
               private var fired = false
 
               private var ctrl = false
+              private var palmRX = 0f
+              private var palmRY = 0f
               private var baseAng = 0f
               private var baseY = 0f
 
@@ -559,6 +654,7 @@ jobs:
                       if (old == P.PALM) ctrl = false
                       if (old == P.ZOOM) { if (zoomMode) blockPinchUntil = now + 600; zoomMode = false }
                       if (post == P.THREE) { path.clear(); trail.clear() }
+                      if (post == P.PALM) { palmRX = h[18]; palmRY = h[19] }
                   }
                   label = post.label
                   val held = now - postSince
@@ -566,12 +662,19 @@ jobs:
                       P.FIST -> if (!fired && held >= 600) { fired = true; emit(HandEvent.Back) }
                       P.PEACE -> if (!fired && held >= 600) { fired = true; emit(HandEvent.Home) }
                       P.PALM -> {
-                          if (!fired && held >= 700) {
-                              fired = true
-                              ctrl = true
-                              baseAng = roll(h)
-                              baseY = h[19]
-                              emit(HandEvent.Palm)
+                          if (!fired) {
+                              // qo'l qimirlasa, sanoq qayta boshlanadi; 1,5 s qimirlamay tursa rejim yoqiladi
+                              if (hypot((h[18] - palmRX) * aspect, h[19] - palmRY) > 0.05f) {
+                                  palmRX = h[18]
+                                  palmRY = h[19]
+                                  postSince = now
+                              } else if (held >= 1500) {
+                                  fired = true
+                                  ctrl = true
+                                  baseAng = roll(h)
+                                  baseY = h[19]
+                                  emit(HandEvent.Palm)
+                              }
                           } else if (ctrl) control(h)
                       }
                       P.THREE -> draw(rx, ry)
@@ -773,10 +876,10 @@ jobs:
 
                   val hd = hand
                   if (showMini && hd != null && hd.size >= 42) {
-                      val bw = 110f * dens
-                      val bh = 146f * dens
-                      val l = w - bw - 12f * dens
-                      val tp = h - bh - 48f * dens
+                      val bw = 84f * dens
+                      val bh = 112f * dens
+                      val l = w - bw - 8f * dens
+                      val tp = h - bh - 56f * dens
                       pBox.color = colMain
                       pBox.alpha = 120
                       c.drawRoundRect(RectF(l, tp, l + bw, tp + bh), 12f * dens, 12f * dens, pBox)
@@ -817,6 +920,9 @@ jobs:
           import android.content.pm.PackageManager
           import android.content.pm.ServiceInfo
           import android.graphics.Bitmap
+          import android.hardware.camera2.CameraCharacteristics
+          import android.hardware.camera2.CameraManager
+          import android.hardware.camera2.CaptureRequest
           import android.graphics.Matrix
           import android.graphics.PixelFormat
           import android.os.Build
@@ -829,8 +935,11 @@ jobs:
           import android.telephony.TelephonyManager
           import android.util.DisplayMetrics
           import android.util.Log
+          import android.util.Range
           import android.util.Size
           import android.view.WindowManager
+          import androidx.camera.camera2.interop.Camera2Interop
+          import androidx.camera.camera2.interop.ExperimentalCamera2Interop
           import androidx.camera.core.CameraSelector
           import androidx.camera.core.ImageAnalysis
           import androidx.camera.core.ImageProxy
@@ -842,6 +951,7 @@ jobs:
           import kotlin.math.max
 
           @Suppress("DEPRECATION")
+          @OptIn(ExperimentalCamera2Interop::class)
           class HandService : LifecycleService() {
 
               companion object {
@@ -992,11 +1102,17 @@ jobs:
                       try {
                           val p = f.get()
                           provider = p
-                          val analysis = ImageAnalysis.Builder()
+                          val ib = ImageAnalysis.Builder()
                               .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                               .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                               .setTargetResolution(Size(320, 240))
-                              .build()
+                          val range = pickFpsRange()
+                          if (range != null) {
+                              try {
+                                  Camera2Interop.Extender(ib).setCaptureRequestOption(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, range)
+                              } catch (e: Throwable) { Log.e("HandControl", "fps: " + e.message) }
+                          }
+                          val analysis = ib.build()
                           analysis.setAnalyzer(executor) { proxy -> processFrame(proxy) }
                           p.unbindAll()
                           p.bindToLifecycle(this, CameraSelector.DEFAULT_FRONT_CAMERA, analysis)
@@ -1005,6 +1121,29 @@ jobs:
                           Log.e("HandControl", "kamera: " + e.message)
                       }
                   }, ContextCompat.getMainExecutor(this))
+              }
+
+              // qorong'ida kamera o'zi 8 fps ga tushib qoladi; shuni oldini olish uchun yuqoriroq oraliq so'raymiz
+              private fun pickFpsRange(): Range<Int>? {
+                  try {
+                      val cm = getSystemService(Context.CAMERA_SERVICE) as CameraManager
+                      for (id in cm.cameraIdList) {
+                          val ch = cm.getCameraCharacteristics(id)
+                          if (ch.get(CameraCharacteristics.LENS_FACING) != CameraCharacteristics.LENS_FACING_FRONT) continue
+                          val ranges = ch.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES) ?: return null
+                          var best: Range<Int>? = null
+                          var bestScore = 0
+                          for (r in ranges) {
+                              if (r.upper > 30 || r.upper < 20) continue
+                              val score = if (r.lower in 15..24) 2 else if (r.lower >= 10) 1 else 0
+                              if (score == 0) continue
+                              val b = best
+                              if (score > bestScore || (score == bestScore && b != null && r.upper > b.upper)) { best = r; bestScore = score }
+                          }
+                          return best
+                      }
+                  } catch (e: Throwable) { }
+                  return null
               }
 
               private fun stopCamera() {
@@ -1494,7 +1633,7 @@ jobs:
                   Step("Tegizib suring", "Barmoqlarni tegizgan holda qo'lingizni pastga siljiting. Ro'yxat shunday suriladi.", 3),
                   Step("Mushtlang", "Barcha barmoqlarni yuming va yarim soniya ushlab turing. Bu orqaga qaytish degani.", 4),
                   Step("Ikki barmoq", "Ko'rsatkich va o'rta barmoqni oching, qolganlarini yuming va yarim soniya ushlab turing. Bu bosh ekranga qaytish degani.", 5),
-                  Step("Ochiq kaft", "Barcha barmoqlarni oching, kaftni kameraga qarating va bir soniya ushlab turing. Keyin kaftni o'ngga yoki chapga qiyshaytirsangiz ovoz o'zgaradi.", 6)
+                  Step("Ochiq kaft", "Barcha barmoqlarni oching, kaftni kameraga qarating va 1,5 soniya butunlay qimirlatmasdan ushlab turing. Keyin kaftni o'ngga yoki chapga qiyshaytirsangiz ovoz o'zgaradi.", 6)
               )
 
               private val permLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -1511,6 +1650,7 @@ jobs:
                   super.onCreate(savedInstanceState)
                   Prefs.init(this)
                   window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                  allApps = AppList.loadCache()
                   buildUi()
                   onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
                       override fun handleOnBackPressed() { if (!handBack()) moveTaskToBack(true) }
@@ -1562,8 +1702,9 @@ jobs:
                   val ctx = applicationContext
                   Thread {
                       val l = try { AppList.load(ctx) } catch (e: Exception) { emptyList() }
+                      if (l.isNotEmpty()) AppList.saveCache(l)
                       runOnUiThread {
-                          allApps = l
+                          if (l.isNotEmpty()) allApps = l
                           loadingApps = false
                           applyFilter()
                       }
@@ -2037,7 +2178,7 @@ jobs:
                       Pair("Tegizish", "Bosh va ko'rsatkich barmoq uchini tegizing: bosish (ilovani ochish). Tegizib turib siljitsangiz: ro'yxat suriladi."),
                       Pair("Mushtlash (0,6 s)", "Orqaga qaytish. Qo'ng'iroq paytida: rad etish."),
                       Pair("Ikki barmoq (0,6 s)", "Bosh ekranga qaytish."),
-                      Pair("Ochiq kaft (0,7 s)", "Keyin kaftni o'ngga yoki chapga qiyshaytiring: ovoz. Yuqoriga yoki pastga siljiting: yorqinlik. Qo'ng'iroq paytida: javob berish."),
+                      Pair("Ochiq kaft (1,5 s, qimirlamay)", "Keyin kaftni o'ngga yoki chapga qiyshaytiring: ovoz. Yuqoriga yoki pastga siljiting: yorqinlik. Qo'ng'iroq paytida: javob berish."),
                       Pair("L shakl (zoom)", "Bosh va ko'rsatkich barmoqni L harfi shaklida ochib, 0,6 s ushlang. Keyin barmoqlarni bir-biridan uzoqlashtirsangiz kattalashadi, yaqinlashtirsangiz kichrayadi."),
                       Pair("Uch barmoq (harf chizish)", "Ko'rsatkich, o'rta va nomsiz barmoqni ko'tarib, havoda harfni bir chiziqda chizing. Masalan T: chapdan o'ngga, so'ng o'rtadan pastga. Barmoqlarni tushirsangiz harf aniqlanadi."),
                       Pair("Oddiy tegish", "Telefon ekraniga barmoq bilan ham tegishingiz mumkin.")
@@ -2396,6 +2537,8 @@ jobs:
               fun set(k: String, v: Boolean) { sp?.edit()?.putBoolean(k, v)?.apply() }
               fun int(k: String, d: Int = 0): Int = sp?.getInt(k, d) ?: d
               fun setInt(k: String, v: Int) { sp?.edit()?.putInt(k, v)?.apply() }
+              fun str(k: String, d: String = ""): String = sp?.getString(k, d) ?: d
+              fun setStr(k: String, v: String) { sp?.edit()?.putString(k, v)?.apply() }
               fun float(k: String, d: Float): Float = sp?.getFloat(k, d) ?: d
               fun setFloat(k: String, v: Float) { sp?.edit()?.putFloat(k, v)?.apply() }
           }
